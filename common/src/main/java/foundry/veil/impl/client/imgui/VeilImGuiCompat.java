@@ -14,11 +14,30 @@ public final class VeilImGuiCompat {
 
     public static final KeyMapping EDITOR_KEY = new KeyMapping("key.veil.editor", InputConstants.KEY_F6, KeyMapping.Category.register(net.minecraft.resources.Identifier.parse("veil:editor")));
 
+    /** Test hook: {@code -Dveil.editor.open=true} opens the editor on the first ImGui frame, same path as F6. */
+    private static boolean openOnFirstFrame = Boolean.getBoolean("veil.editor.open");
+    private static boolean editorOpened;
+
     private VeilImGuiCompat() {
     }
 
     public static void load() {
         ImGuiMCEvents.INSTANCE.preRenderImGuiEvent(() -> {
+            // The editor draws with its own font, so wait until the first resource
+            // reload built it. Opening earlier throws on a null ImFont.
+            if (openOnFirstFrame && foundry.imgui.api.ImGuiMC.getFont(
+                    foundry.veil.api.client.editor.EditorManager.DEFAULT_FONT, false, false) != null) {
+                var editor = VeilRenderSystem.renderer().getEditorManager();
+                if (!editorOpened) {
+                    editorOpened = true;
+                    Veil.LOGGER.info("Opening the Veil editor from -Dveil.editor.open");
+                    editor.toggle();
+                } else if (editor.showFirstInspector()) {
+                    // Same code path as clicking the inspector in the menu bar.
+                    Veil.LOGGER.info("Opened the first Veil inspector from -Dveil.editor.open");
+                    openOnFirstFrame = false;
+                }
+            }
             VeilImGuiStylesheet.initStyles();
             NativeImGuiAreas.begin();
             VeilRenderSystem.renderer().getEditorManager().render();

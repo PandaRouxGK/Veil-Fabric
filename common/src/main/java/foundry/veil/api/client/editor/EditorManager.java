@@ -172,6 +172,17 @@ public class EditorManager implements VeilEditorEnvironment, PreparableReloadLis
         }
     }
 
+    /** Opens the first enabled inspector, for the {@code -Dveil.editor.open} test hook. Same path as its menu item. */
+    public boolean showFirstInspector() {
+        for (Map.Entry<Inspector, ImBoolean> entry : this.editors.entrySet()) {
+            if (entry.getKey().isEnabled()) {
+                this.show(entry.getKey());
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void show(Inspector inspector) {
         ImBoolean enabled = this.editors.get(inspector);
         if (enabled != null && !enabled.get()) {
