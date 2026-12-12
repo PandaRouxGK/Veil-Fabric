@@ -11,7 +11,6 @@ import net.minecraft.client.renderer.LevelTargetBundle;
 import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -25,15 +24,15 @@ public abstract class NativeDynamicLevelRendererMixin {
     @Shadow @Final private LevelTargetBundle targets;
     @WrapMethod(method = "render")
     private void veil$world(GraphicsResourceAllocator allocator, boolean outlines, CameraRenderState camera,
-                            GpuBufferSlice fog, Vector4f fogColor, boolean renderSky, boolean renderClouds,
+                            GpuBufferSlice fog, boolean consistentDepth,
                             Operation<Void> original) {
         var target = this.gameRenderer.mainRenderTarget();
         try (var world = NativeDynamicBuffers.beginWorld(target.getColorTextureView(), target.getDepthTextureView())) {
-            original.call(allocator, outlines, camera, fog, fogColor, renderSky, renderClouds);
+            original.call(allocator, outlines, camera, fog, consistentDepth);
         }
     }
     @Inject(method = "executeOit", at = @At("RETURN"))
-    private void veil$compose(ChunkSectionsToRender chunks, FeatureRenderDispatcher.PreparedFrame features, CallbackInfo ci) {
+    private void veil$compose(ChunkSectionsToRender chunks, FeatureRenderDispatcher.PreparedFrame features, boolean improvedTransparency, CallbackInfo ci) {
         NativeDynamicBuffers.composeOit(this.targets.accumulate.get().getColorTextureView(),
                 this.targets.depthBounds.get().getColorTextureView(), this.targets.transmittance.stream()
                         .map(handle -> handle.get().getColorTextureView()).toArray(com.mojang.renderpearl.api.textures.GpuTextureView[]::new));

@@ -9,7 +9,6 @@
     "accessor.NativeTextureDeviceAccessor",
     "accessor.PipelineReloadableResourceManagerAccessor",
     "client.PipelineAbstractTextureMixin",
-    "client.PipelineDebugScreenOverlayMixin",
     "client.PipelineFrustumMixin",
     "client.PipelineGameRendererMixin",
     "client.PipelineLevelRendererMixin",

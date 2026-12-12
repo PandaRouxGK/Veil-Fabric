@@ -1,16 +1,16 @@
 package foundry.veil.mixin.rendertype.accessor;
 
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import net.minecraft.client.renderer.oit.OitPipelineSet;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import net.minecraft.client.renderer.oit.OitStage;
 import net.minecraft.client.renderer.rendertype.*;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import java.util.Map;
+import java.util.function.Function;
 
 @Mixin(RenderSetup.class)
 public interface RenderSetupAccessor {
-    @Accessor("pipeline") RenderPipeline veil$getPipeline();
-    @Accessor("oitPipelineSet") OitPipelineSet veil$getOitPipelineSet();
+    @Accessor("pipelineProvider") Function<OitStage, RenderPipeline> veil$getPipelineProvider();
     @Accessor("textures") Map<String, Object> veil$getTextures();
     @Accessor("textureTransform") TextureTransform veil$getTextureTransform();
     @Accessor("layeringTransform") LayeringTransform veil$getLayeringTransform();

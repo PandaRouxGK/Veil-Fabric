@@ -14,7 +14,6 @@ import net.minecraft.client.renderer.state.GameRenderState;
 import net.minecraft.client.renderer.state.OptionsRenderState;
 import net.minecraft.client.renderer.state.level.*;
 import org.joml.Matrix4fStack;
-import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -55,10 +54,10 @@ public abstract class NativePerspectiveLevelMixin implements NativePerspectiveLe
     }
     @WrapMethod(method = "render")
     private void veil$independentFrame(GraphicsResourceAllocator allocator, boolean outlines, CameraRenderState camera, GpuBufferSlice fog,
-            Vector4f fogColor, boolean sky, boolean clouds, Operation<Void> original) {
-        if (!this.veil$perspectiveOwner) { original.call(allocator, outlines, camera, fog, fogColor, sky, clouds); return; }
+            boolean consistentDepth, Operation<Void> original) {
+        if (!this.veil$perspectiveOwner) { original.call(allocator, outlines, camera, fog, consistentDepth); return; }
         boolean renderingLevel = RenderSystem.isRenderingLevel;
-        try { original.call(allocator, outlines, camera, fog, fogColor, sky, clouds); }
+        try { original.call(allocator, outlines, camera, fog, consistentDepth); }
         catch (RuntimeException | Error failure) {
             try { ((NativeFeatureDispatcherInvoker) this.featureRenderDispatcher).veil$preparedFrame().close(); }
             catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }

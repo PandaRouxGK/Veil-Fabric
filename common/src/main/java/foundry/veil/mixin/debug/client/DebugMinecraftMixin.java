@@ -9,8 +9,8 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 @Mixin(Minecraft.class)
 public class DebugMinecraftMixin {
-    @ModifyArg(method = "<init>", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuBackend;createDevice(Lcom/mojang/renderpearl/api/device/GpuDebugOptions;)Lcom/mojang/renderpearl/api/device/GpuDevice;"), index = 0)
+    @ModifyArg(method = "<init>", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuBackend;createDevice(Ljava/lang/String;ILcom/mojang/renderpearl/api/device/GpuDebugOptions;)Lcom/mojang/renderpearl/api/device/GpuDevice;"), index = 2)
     private GpuDebugOptions veil$nativeDebugOptions(GpuDebugOptions options) {
-        return Veil.DEBUG ? new GpuDebugOptions(Math.max(options.logLevel(), 100), true, true, true) : options;
+        return Veil.DEBUG ? new GpuDebugOptions(Math.max(options.logLevel(), 100), true, true, true, true, true) : options;
     }
 }

@@ -2,8 +2,10 @@ package foundry.veil.mixin.shader.client;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.blaze3d.pipeline.PipelineBuilder;
 import com.mojang.renderpearl.api.pipeline.*;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import foundry.veil.api.client.render.shader.NativePipelineBridge;
 import net.minecraft.client.renderer.ShaderManager;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -20,8 +22,8 @@ public class NativeShaderManagerMixin {
     private static void veil$sourceOwner(ResourceManager resources, CallbackInfoReturnable<ShaderSource> cir) {
         NativePipelineBridge.sourceLoaded(cir.getReturnValue(), resources);
     }
-    @WrapOperation(method = "lambda$compilePipelines$0", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuDevice;compilePipeline(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lcom/mojang/renderpearl/api/pipeline/ShaderSource;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;"))
-    private static CompletableFuture<CompiledRenderPipeline.Pending> veil$extend(GpuDevice device, RenderPipeline pipeline, ShaderSource source, Executor workers, Operation<CompletableFuture<CompiledRenderPipeline.Pending>> call) {
-        return NativePipelineBridge.compile(device, pipeline, source, workers, (modified, inputs, executor) -> call.call(device, modified, inputs, executor));
+    @WrapOperation(method = "lambda$compilePipelines$0", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/pipeline/PipelineBuilder;compilePipeline(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lcom/mojang/renderpearl/api/pipeline/RenderPassLayout$Subpass;Lcom/mojang/blaze3d/pipeline/ShaderSource;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;"))
+    private static CompletableFuture<CompiledRenderPipeline.Pending> veil$extend(PipelineBuilder builder, RenderPipeline pipeline, RenderPassLayout.Subpass subpass, ShaderSource source, Executor workers, Operation<CompletableFuture<CompiledRenderPipeline.Pending>> call) {
+        return NativePipelineBridge.compile(com.mojang.blaze3d.systems.RenderSystem.getDevice(), pipeline, subpass, source, workers, (modified, target, inputs, executor) -> call.call(builder, modified, target, inputs, executor));
     }
 }
