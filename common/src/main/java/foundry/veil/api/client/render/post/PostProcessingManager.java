@@ -82,15 +82,27 @@ public final class PostProcessingManager extends CodecReloadListener<CompositePo
         }
         if (this.active.isEmpty()) return;
         this.context.begin();
+        List<ProfileEntry> failed = null;
         try {
-            for (ProfileEntry entry : this.getActivePipelines()) {
+            // Copy: a failing pipeline is dropped from the active list after the loop.
+            for (ProfileEntry entry : new ArrayList<>(this.getActivePipelines())) {
                 CompositePostPipeline pipeline = this.pipelines.get(entry.pipeline);
-                if (pipeline == null || pipeline.getRenderStage() != stage || !this.requestBuffers(pipeline)) continue;
+                // Pipelines without a stage are final-stage post, so they run with END_MAIN.
+                if (pipeline == null || (pipeline.getRenderStage() != stage && pipeline.getRenderStage() != null) || !this.requestBuffers(pipeline)) continue;
                 try { pipeline.apply(this.context); this.resolvePost(); }
-                catch (RuntimeException failure) { LOGGER.error("Error running native post pipeline {}", entry.pipeline, failure); }
+                catch (RuntimeException failure) {
+                    // A pipeline whose resources are missing (for example a bloom buffer with no
+                    // sources) must not fail every frame: drop it and say why once.
+                    LOGGER.warn("Disabling native post pipeline {}: {}", entry.pipeline, failure.toString());
+                    if (failed == null) failed = new ArrayList<>();
+                    failed.add(entry);
+                }
                 finally { this.context.resetState(); }
             }
-        } finally { this.context.end(); }
+        } finally {
+            this.context.end();
+            if (failed != null) { this.active.removeAll(failed); this.dirty = true; }
+        }
     }
     private boolean requestBuffers(PostPipeline pipeline) {
         if (!(pipeline instanceof CompositePostPipeline composite)) return true;

@@ -115,10 +115,19 @@ public class ShaderManager extends SimplePreparableReloadListener<Map<Identifier
 
     /** Uses the caller's real native pipeline state; repeated draws reuse this variant. */
     public GpuShaderProgram getShader(Identifier id, RenderPipeline drawState, Executor workers) {
+        return this.getShader(id, drawState, foundry.veil.api.client.render.shader.NativePipelineBridge.subpassFor(drawState), workers);
+    }
+
+    /**
+     * 26.4 binds a compiled pipeline to an exact subpass, so a program must be compiled for the
+     * render pass it will be drawn into (a framebuffer layout, not a standalone one).
+     */
+    public GpuShaderProgram getShader(Identifier id, RenderPipeline drawState,
+            com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass, Executor workers) {
         if (this.resources == null) throw new IllegalStateException("Shader resources have not reloaded yet");
         ProgramDefinition definition = this.definitions.get(id);
         if (definition == null) throw new IllegalArgumentException("Unknown Veil shader definition: " + id);
-        ProgramKey requested = new ProgramKey(id, drawState);
+        ProgramKey requested = new ProgramKey(id, drawState, subpass);
         if (this.dirty.remove(id)) {
             var replacements = new HashMap<ProgramKey, GpuShaderProgram>();
             try {
@@ -189,7 +198,7 @@ public class ShaderManager extends SimplePreparableReloadListener<Map<Identifier
         GpuShaderSource.Processor processor = new NativeShaderProcessor(resources, this.preDefinitions, definition, macros,
                 dependencies, 0, List.copyOf(this.processorRegistrars));
         try (var source = new GpuShaderSource(resources, this.sourceSet.getFolder(), "pinwheel/shaders/include", macros, processor)) {
-            GpuShaderProgram program = new ShaderProgramImpl(this.device, builder.build(), source, workers, definition, dependencies);
+            GpuShaderProgram program = new ShaderProgramImpl(this.device, builder.build(), key.subpass, source, workers, definition, dependencies);
             try { this.globalSetters.forEach(setter -> setter.accept(program)); return program; }
             catch (RuntimeException | Error failure) { program.close(); throw failure; }
         }
@@ -238,12 +247,16 @@ public class ShaderManager extends SimplePreparableReloadListener<Map<Identifier
     }
     /** Release a draw owner's variant when its immutable render state is retired. */
     public void releaseShader(Identifier shader, RenderPipeline drawState) {
-        GpuShaderProgram program = this.programs.remove(new ProgramKey(shader, drawState));
-        if (program != null) program.close();
+        this.programs.entrySet().removeIf(entry -> {
+            ProgramKey key = entry.getKey();
+            if (!key.name().equals(shader) || !key.state().equals(drawState)) return false;
+            entry.getValue().close();
+            return true;
+        });
     }
     public boolean hasPendingRecompile() { return !this.dirty.isEmpty(); }
     public String getName() { return "Veil native shader program definitions"; }
     private void closePrograms() { this.programs.values().forEach(GpuShaderProgram::close); this.programs.clear(); this.dirty.clear(); }
     @Override public void close() { this.closePrograms(); this.definitions = Map.of(); this.resources = null; }
-    private record ProgramKey(Identifier name, RenderPipeline state) { }
+    private record ProgramKey(Identifier name, RenderPipeline state, com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass) { }
 }

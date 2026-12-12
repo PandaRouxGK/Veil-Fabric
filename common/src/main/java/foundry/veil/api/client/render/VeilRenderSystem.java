@@ -53,6 +53,7 @@ public final class VeilRenderSystem {
     private static VanillaAdvancedFboWrapper mainTarget;
     private static ShaderProgram selectedShader;
     private static boolean bootstrapped;
+    private static boolean postPending;
 
     public static DeviceInfo deviceInfo(){return RenderSystem.getDevice().getDeviceInfo();}
     public static int maxColorAttachments(){return com.mojang.renderpearl.api.pipeline.ColorTargetState.MAX_COLOR_TARGETS;}
@@ -144,9 +145,25 @@ public final class VeilRenderSystem {
     public static void clearShaderBlocks(){UNIFORM_BLOCK_STATE.clear();}
     public static void shaderUpdate(){selectedShader=null;}
     public static void resize(int width,int height){if(renderer!=null)renderer.resize(width,height);}
+    /**
+     * Post work runs after the frame graph closes its last pass. At {@code END_MAIN} the vanilla
+     * pass is still open, so submitting an encoder there fails with
+     * "Cannot end command buffer while inside RenderPass" on 26.4. Record the request and let
+     * {@link #flushPost()} run it from the level render tail instead.
+     */
     public static void renderPost(@Nullable VeilRenderLevelStageEvent.Stage stage){
+        if(stage==VeilRenderLevelStageEvent.Stage.END_MAIN){postPending=true;return;}
+        runPost(stage);
+    }
+    private static void runPost(@Nullable VeilRenderLevelStageEvent.Stage stage){
         if(stage==null||stage==VeilRenderLevelStageEvent.Stage.END_MAIN)foundry.veil.impl.client.render.pipeline.VeilBloomRenderer.flush();
         renderer().getPostProcessingManager().runDefaultPipeline(stage);
+    }
+    /** Submit the post pipelines the main stage requested, now that no render pass is open. */
+    public static void flushPost(){
+        if(!postPending)return;
+        postPending=false;
+        runPost(VeilRenderLevelStageEvent.Stage.END_MAIN);
     }
     public static boolean drawLights(ProfilerFiller profiler,CullFrustum frustum){
         return drawLights(profiler,frustum,getMainFramebuffer());

@@ -82,7 +82,7 @@ public final class BlitPostStage extends FramebufferPostStage {
                 output.hasDepth() ? output.depth().texture().getFormat() : null,
                 context.colorMask(), context.depthComparison(), context.writeDepth());
         RenderPipeline drawState = this.states.computeIfAbsent(state, this::createState);
-        GpuShaderProgram program = context.shaders().getShader(this.shader, drawState, context.workers());
+        GpuShaderProgram program = context.shaders().getShader(this.shader, drawState, output.subpass(), context.workers());
         program.clearTextureBindings();
         context.shaders().bindTextures(this.shader, program, context);
         context.applySamplers(program);

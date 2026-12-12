@@ -36,8 +36,6 @@ public class PipelineGameRendererMixin {
     private void veil$captureBob(Args args){veil$cameraBobOffset.sub(args.get(0),args.get(1),args.get(2));}
     @Inject(method="resize",at=@At("TAIL"))
     private void veil$resizeTargets(CallbackInfo callback){var target=minecraft.gameRenderer.mainRenderTarget();VeilRenderSystem.resize(target.width,target.height);}
-    @Inject(method="renderLevel",at=@At("TAIL"))
-    private void veil$postWorld(CallbackInfo callback){if(!Veil.platform().hasErrors()&&!VeilLevelPerspectiveRenderer.isRenderingPerspective())VeilRenderSystem.renderPost(null);}
     @WrapMethod(method="renderItemInHand")
     private void veil$renderNativeHand(CameraRenderState camera,PlayerRenderState player,GpuTextureView depth,Operation<Void> original){
         if(camera.isPanoramicMode||Veil.platform().hasErrors()||(IrisCompat.INSTANCE!=null&&IrisCompat.INSTANCE.areShadersLoaded())){original.call(camera,player,depth);return;}

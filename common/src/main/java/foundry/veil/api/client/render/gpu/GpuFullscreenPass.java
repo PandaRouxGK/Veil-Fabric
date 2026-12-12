@@ -73,7 +73,8 @@ public final class GpuFullscreenPass implements AutoCloseable {
                 .withCull(false).withDepthStencilState(Optional.empty())
                 .withColorTargetState(new ColorTargetState(this.blend, ColorTargetState.WRITE_ALL)).build();
         RenderPassLayout layout = RenderPassLayout.simple("Veil fullscreen blit", format, 1);
-        try (var source = new GpuShaderSource(this.resources)) {
+        // The blit shader lives in assets/<ns>/shaders/core, like the vanilla-style shader folder.
+        try (var source = new GpuShaderSource(this.resources, "shaders", "shaders/include", java.util.Map.of())) {
             return new GpuShaderProgram(this.device, definition, layout.subpass(0), source, this.workers);
         }
     }

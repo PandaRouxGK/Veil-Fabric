@@ -29,6 +29,13 @@ public abstract class NativeDynamicLevelRendererMixin {
         var target = this.gameRenderer.mainRenderTarget();
         try (var world = NativeDynamicBuffers.beginWorld(target.getColorTextureView(), target.getDepthTextureView())) {
             original.call(allocator, outlines, camera, fog, consistentDepth);
+            // The frame graph closes its passes here, so final-stage post work submits here.
+            if (!foundry.veil.Veil.platform().hasErrors()
+                    && !foundry.veil.api.client.render.VeilLevelPerspectiveRenderer.isRenderingPerspective()) {
+                foundry.veil.api.client.render.VeilRenderSystem.renderPost(
+                        foundry.veil.api.event.VeilRenderLevelStageEvent.Stage.END_MAIN);
+            }
+            foundry.veil.api.client.render.VeilRenderSystem.flushPost();
         }
     }
     @Inject(method = "executeOit", at = @At("RETURN"))
