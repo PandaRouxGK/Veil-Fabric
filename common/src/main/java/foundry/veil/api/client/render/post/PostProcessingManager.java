@@ -154,6 +154,16 @@ public final class PostProcessingManager extends CodecReloadListener<CompositePo
         this.pipelines.values().forEach(PostPipeline::free); this.pipelines.clear();
         this.context.setResources(resources); this.pipelines.putAll(data);
         LOGGER.info("Loaded {} native post pipelines", data.size());
+        this.installDebugPipelines();
+    }
+    /** Opt-in startup pipelines for the bloom source and the MRT/OIT layout checks; the active list survives reloads. */
+    private void installDebugPipelines() {
+        if (Boolean.getBoolean("veil.debug.bloom") && this.add(Identifier.fromNamespaceAndPath("veil", "core/bloom_extract"))) {
+            LOGGER.info("Enabled the Veil bloom source pipeline from -Dveil.debug.bloom");
+        }
+        if (Boolean.getBoolean("veil.debug.layouts") && this.add(Identifier.fromNamespaceAndPath("veil", "core/debug_mrt_passthrough"))) {
+            LOGGER.info("Enabled the Veil MRT/OIT layout pipeline from -Dveil.debug.layouts");
+        }
     }
     @Override public void free() {
         this.pipelines.values().forEach(PostPipeline::free); this.pipelines.clear(); this.context.close();

@@ -27,16 +27,25 @@ public final class VeilBloomRenderer {
             if(enabled)Veil.LOGGER.info("Enabled native bloom pipeline");
             else {Veil.LOGGER.warn("Disabled bloom pipeline due to missing/invalid resources");free();}
         }
+        // Post stages can fill veil:bloom themselves, so the source target exists without an emissive render type.
+        ensureTarget();
+    }
+    /** Allocate veil:bloom at the main color size; render-type outputs and post sources share it. */
+    public static void ensureTarget() {
+        final var main=Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        if(main==null)return;
+        if(bloom!=null&&bloom.framebuffer().width()==main.width&&bloom.framebuffer().height()==main.height)return;
+        final var replacement=new NativeBloomTarget(RenderSystem.getDevice(),main.width,main.height);
+        final var previous=bloom;bloom=replacement;
+        VeilRenderSystem.renderer().getFramebufferManager().setFramebuffer(VeilFramebuffers.BLOOM,replacement.framebuffer());
+        if(previous!=null)previous.close();
+        Veil.LOGGER.info("Allocated the veil:bloom source target at {}x{}",main.width,main.height);
     }
     private static @Nullable NativeRenderTypeOutput.Target acquire() {
         if(!enabled||(IrisCompat.INSTANCE!=null&&IrisCompat.INSTANCE.areShadersLoaded()))return null;
+        ensureTarget();
         final var main=Minecraft.getInstance().gameRenderer.mainRenderTarget();
-        if(bloom==null||bloom.framebuffer().width()!=main.width||bloom.framebuffer().height()!=main.height) {
-            final var replacement=new NativeBloomTarget(RenderSystem.getDevice(),main.width,main.height);
-            final var previous=bloom;bloom=replacement;
-            VeilRenderSystem.renderer().getFramebufferManager().setFramebuffer(VeilFramebuffers.BLOOM,replacement.framebuffer());
-            if(previous!=null)previous.close();
-        }
+        if(bloom==null||main==null)return null;
         return bloom.acquire(main.getDepthTextureView());
     }
     private static @Nullable PostPipeline getPipeline(){return VeilRenderSystem.renderer().getPostProcessingManager().getPipeline(BLOOM_PIPELINE);}

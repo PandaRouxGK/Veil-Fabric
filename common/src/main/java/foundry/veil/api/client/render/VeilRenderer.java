@@ -352,6 +352,8 @@ public class VeilRenderer implements ResourceManagerReloadListener {
         // The old texture is deleted, so we have to remake the framebuffer
         VeilFirstPersonRenderer.free();
         VeilBloomRenderer.free();
+        // Recreate veil:bloom at the new size so post sources keep writing into it.
+        VeilBloomRenderer.tryEnable();
     }
 
     @ApiStatus.Internal
