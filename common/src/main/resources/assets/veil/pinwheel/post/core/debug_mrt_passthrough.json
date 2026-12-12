@@ -1,0 +1,14 @@
+{
+  "stages": [
+    {
+      "type": "veil:blit",
+      "shader": "veil:core/composite",
+      "in": "minecraft:main"
+    }
+  ],
+  "dynamicBuffers": [
+    "albedo",
+    "normal"
+  ],
+  "renderStage": "end_main"
+}

@@ -14,7 +14,7 @@ import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /** Resource-defined texture views; resolution never exposes backend integer IDs. */
-public sealed interface ShaderTextureSource permits LocationSource, FramebufferSource {
+public sealed interface ShaderTextureSource permits LocationSource, FramebufferSource, DynamicBufferSource {
     Codec<ShaderTextureSource> CODEC = Codec.either(Identifier.CODEC,
                     Type.CODEC.<ShaderTextureSource>dispatch(ShaderTextureSource::type, Type::codec))
             .xmap(either -> either.map(name -> new LocationSource(name, null), source -> source),
@@ -25,7 +25,7 @@ public sealed interface ShaderTextureSource permits LocationSource, FramebufferS
     Type type();
 
     enum Type {
-        LOCATION(LocationSource.CODEC), FRAMEBUFFER(FramebufferSource.CODEC);
+        LOCATION(LocationSource.CODEC), FRAMEBUFFER(FramebufferSource.CODEC), DYNAMIC_BUFFER(DynamicBufferSource.CODEC);
         private final MapCodec<? extends ShaderTextureSource> codec;
         public static final Codec<Type> CODEC = EnumCodec.<Type>builder("texture type").values(Type.class).build();
         Type(MapCodec<? extends ShaderTextureSource> codec) { this.codec = codec; }
@@ -42,5 +42,9 @@ public sealed interface ShaderTextureSource permits LocationSource, FramebufferS
         default GpuSampler getSampler(Identifier name) { return this.getTextureResource(name).sampler(); }
         /** Framebuffer-specific sampling settings are supplied by its resource manager. */
         default TextureFilter framebufferFilter(Identifier name, int colorAttachment, boolean depth) { return TextureFilter.CLAMP; }
+        /** Dynamic world buffers are only available to owners that request them, such as post pipelines. */
+        default GpuTextureView getDynamicTexture(foundry.veil.api.client.render.dynamicbuffer.DynamicBufferType type) {
+            throw new UnsupportedOperationException("Dynamic buffer is unavailable in this context: " + type);
+        }
     }
 }

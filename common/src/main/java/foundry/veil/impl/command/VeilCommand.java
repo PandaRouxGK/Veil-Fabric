@@ -74,6 +74,15 @@ public final class VeilCommand {
                                     return clearPipelines(ctx.getSource(), targets);
                                 })
                         ))
+                )
+                .then(Commands.literal("debug")
+                        .then(Commands.literal("reload_resources").executes(ctx -> {
+                            // Debug helper: exercise the same resource reload path as F3+T.
+                            net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+                            client.execute(client::reloadResourcePacks);
+                            ctx.getSource().sendSuccess(() -> Component.literal("Veil: resource reload requested"), false);
+                            return 1;
+                        }))
                 ));
     }
 

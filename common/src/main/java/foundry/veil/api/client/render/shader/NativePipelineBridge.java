@@ -253,6 +253,12 @@ public final class NativePipelineBridge {
     public static CompletableFuture<CompiledRenderPipeline.Pending> compileVariant(GpuDevice device, CompiledRenderPipeline base,
             RenderPipeline variant, int buffers, List<VeilAddShaderPreProcessorsEvent> extraProcessors, Executor workers,
             UnaryOperator<RenderPipeline> finalizeState) {
+        return compileVariant(device, base, variant, buffers, extraProcessors, workers, finalizeState, subpassFor(variant));
+    }
+    /** A variant drawn into an extended pass must be compiled for that pass's exact subpass. */
+    public static CompletableFuture<CompiledRenderPipeline.Pending> compileVariant(GpuDevice device, CompiledRenderPipeline base,
+            RenderPipeline variant, int buffers, List<VeilAddShaderPreProcessorsEvent> extraProcessors, Executor workers,
+            UnaryOperator<RenderPipeline> finalizeState, RenderPassLayout.Subpass subpass) {
         SourceInfo input;
         synchronized (NativePipelineBridge.class) { input = INPUTS.get(base); }
         if (base.isClosed() || input == null || input.resources == null) throw new IllegalArgumentException("Native pipeline has no live source owner for a derived variant");
@@ -264,7 +270,6 @@ public final class NativePipelineBridge {
         registrars.addAll(extraProcessors);
         var processor = input.template == null ? NativeShaderProcessor.forMinecraft(device, input.resources, input.definitions, input.sourceDefinition, buffers, registrars)
                 : input.template.forVariant(input.sourceDefinition, buffers, registrars);
-        RenderPassLayout.Subpass subpass = subpassFor(variant);
         var detached = new DetachedSource(input, processor);
         RenderPipeline actual;
         try {

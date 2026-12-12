@@ -1,0 +1,15 @@
+{
+  "stages": [
+    {
+      "type": "veil:blit",
+      "shader": "veil:core/debug_normals",
+      "in": "minecraft:main",
+      "clear": false
+    }
+  ],
+  "dynamicBuffers": [
+    "albedo",
+    "normal"
+  ],
+  "renderStage": "end_main"
+}

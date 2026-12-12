@@ -26,21 +26,23 @@ public final class VanillaShaderCompiler implements AutoCloseable {
     }
     /** Detach actual source now and schedule SPIR-V work before opening the consuming pass. */
     public CompletableFuture<Void> prepare(CompiledRenderPipeline base, RenderPipeline definition, int mask) {
-        return this.entry(base, definition, mask).pending.thenApply(ignored -> null);
+        return this.entry(base, definition, mask, NativePipelineBridge.subpassFor(definition)).pending.thenApply(ignored -> null);
     }
     /** Finish on the render thread; retain this exact compiled owner through submission. */
-    public Lease retain(CompiledRenderPipeline base, RenderPipeline definition, int mask) {
-        Entry entry = this.entry(base, definition, mask);
+    public Lease retain(CompiledRenderPipeline base, RenderPipeline definition, int mask,
+                        com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass) {
+        Entry entry = this.entry(base, definition, mask, subpass);
         CompiledRenderPipeline pipeline = entry.finish(); entry.references++;
         return new Lease(entry, pipeline);
     }
-    private Entry entry(CompiledRenderPipeline base, RenderPipeline definition, int mask) {
+    private Entry entry(CompiledRenderPipeline base, RenderPipeline definition, int mask,
+                        com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass) {
         if (this.closed) throw new IllegalStateException("Native vanilla shader compiler is closed");
-        Key key = new Key(mask, definition);
+        Key key = new Key(mask, definition, subpass);
         Map<Key, Entry> existing = this.variants.get(base);
         if (existing != null && existing.containsKey(key)) return existing.get(key);
         if (base.isClosed()) throw new IllegalArgumentException("A retired native base cannot prepare new variants");
-        Entry created = new Entry(base, definition, mask);
+        Entry created = new Entry(base, definition, mask, subpass);
         this.variants.computeIfAbsent(base, ignored -> new HashMap<>()).put(key, created);
         return created;
     }
@@ -82,7 +84,8 @@ public final class VanillaShaderCompiler implements AutoCloseable {
         CompiledRenderPipeline compiled;
         int references = 1;
         boolean retired;
-        Entry(CompiledRenderPipeline base, RenderPipeline definition, int mask) {
+        Entry(CompiledRenderPipeline base, RenderPipeline definition, int mask,
+              com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass) {
             this.mask = mask;
             DynamicBufferProcessor processor = new DynamicBufferProcessor();
             int outputBase = NativePipelineBridge.originalDefinition(base).orElseThrow().getColorTargetStates().size();
@@ -96,7 +99,7 @@ public final class VanillaShaderCompiler implements AutoCloseable {
                 registrars.add((resources, registry) -> registry.addPreprocessor(new NativeDynamicCoverageProcessor(), false));
             this.pending = NativePipelineBridge.compileVariant(VanillaShaderCompiler.this.device, base, definition, mask,
                     registrars, VanillaShaderCompiler.this.workers,
-                    state -> maskUnproducedOutputs(state, mask, processor.producedBuffers(), outputBase, coverage));
+                    state -> maskUnproducedOutputs(state, mask, processor.producedBuffers(), outputBase, coverage), subpass);
         }
         CompiledRenderPipeline finish() {
             if (this.compiled == null) {
@@ -125,22 +128,21 @@ public final class VanillaShaderCompiler implements AutoCloseable {
         var types = foundry.veil.api.client.render.dynamicbuffer.DynamicBufferType.decode(requested);
         var colors = new ArrayList<>(definition.getColorTargetStates());
         if (base + types.length > colors.size()) throw new IllegalArgumentException("Dynamic variant is missing its attachment states");
+        // The coverage processor declares and zero-initialises every property output, so the property
+        // targets always receive defined data. Its produced mask is only known after the shader is
+        // processed, which happens after this state is finalised, so masking here would silently drop
+        // every payload channel.
         for (int index = 0; index < types.length; index++) {
-            if ((produced & types[index].getMask()) == 0) {
+            if (!coverage && (produced & types[index].getMask()) == 0) {
                 ColorTargetState original = colors.get(base + index);
-                colors.set(base + index, new ColorTargetState(original.blendFunction(), coverage ? ColorTargetState.WRITE_ALPHA : ColorTargetState.WRITE_NONE));
+                colors.set(base + index, new ColorTargetState(original.blendFunction(), ColorTargetState.WRITE_NONE));
             }
         }
         if (coverage) {
             for (int group = 0; group < NativeDynamicCoverage.packedTargetCount(requested); group++) {
-                int writes = ColorTargetState.WRITE_ALPHA;
-                for (int component = 0; component < 3; component++) {
-                    int property = group * 3 + component;
-                    if (property < types.length && (produced & types[property].getMask()) != 0) writes |= 1 << component;
-                }
                 int index = base + types.length + group;
                 ColorTargetState original = colors.get(index);
-                colors.set(index, new ColorTargetState(original.blendFunction(), writes));
+                colors.set(index, new ColorTargetState(original.blendFunction(), 15));
             }
         }
         var snippet = new RenderPipeline.Snippet(definition.getShaders(), Optional.of(definition.getShaderDefines()), Optional.of(definition.getBindGroupLayouts()),
@@ -153,11 +155,12 @@ public final class VanillaShaderCompiler implements AutoCloseable {
     private record Key(int mask, Map<ShaderType, net.minecraft.resources.Identifier> shaders,
                        net.minecraft.client.renderer.ShaderDefines defines, List<BindGroupLayout> bindings,
                        List<ColorTargetState> colors, DepthStencilState depth, PolygonMode polygon, boolean cull,
-                       List<com.mojang.blaze3d.vertex.VertexFormat> vertices, PrimitiveTopology topology, int pushConstants) {
-        Key(int mask, RenderPipeline definition) {
+                       List<com.mojang.blaze3d.vertex.VertexFormat> vertices, PrimitiveTopology topology, int pushConstants,
+                       com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass) {
+        Key(int mask, RenderPipeline definition, com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass) {
             this(mask, definition.getShaders(), definition.getShaderDefines(), definition.getBindGroupLayouts(),
                     Collections.unmodifiableList(new ArrayList<>(definition.getColorTargetStates())), definition.getDepthStencilState(),
-                    definition.getPolygonMode(), definition.isCull(), definition.getVertexFormatBindings(), definition.getPrimitiveTopology(), definition.pushConstantSize());
+                    definition.getPolygonMode(), definition.isCull(), definition.getVertexFormatBindings(), definition.getPrimitiveTopology(), definition.pushConstantSize(), subpass);
         }
     }
 }

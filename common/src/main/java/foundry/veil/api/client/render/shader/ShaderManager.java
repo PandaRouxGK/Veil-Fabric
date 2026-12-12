@@ -213,7 +213,9 @@ public class ShaderManager extends SimplePreparableReloadListener<Map<Identifier
             if (source.filter() != null) program.setTexture(name, texture, source.filter());
             else if (source instanceof FramebufferSource framebuffer) {
                 program.setTexture(name, texture, context.framebufferFilter(framebuffer.name(), framebuffer.sampler(), framebuffer.depth()));
-            } else if (source instanceof LocationSource location) program.setTexture(name, texture, context.getSampler(location.location()));
+            }             else if (source instanceof LocationSource location) program.setTexture(name, texture, context.getSampler(location.location()));
+            else if (source instanceof foundry.veil.api.client.render.shader.texture.DynamicBufferSource) program.setTexture(name, texture,
+                    foundry.veil.api.client.render.texture.TextureFilter.CLAMP);
         });
     }
 

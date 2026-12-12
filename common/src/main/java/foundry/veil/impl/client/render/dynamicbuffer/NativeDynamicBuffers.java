@@ -14,6 +14,7 @@ import java.util.Map;
 
 /** Native frontend interception: append world attachments before opening a pass, retain owners until submit. */
 public final class NativeDynamicBuffers {
+    private static int DEBUG_SELECTIONS;
     private static DynamicBufferManager manager;
     private static Scope current;
     private static OitScope oitStage;
@@ -65,11 +66,15 @@ public final class NativeDynamicBuffers {
         if (current == null || current.world == null || current.world.mask() == 0) return null;
         var world = current.world;
         if (oitStage != null) {
-            if (oitStage.stage != OitStage.ACCUMULATE) return null;
+            // 26.4 records every OIT stage inside one multi-subpass pass, so an unknown stage covers
+            // the whole pass and must be extended; only an explicit non-accumulate stage is skipped.
+            if (oitStage.stage != null && oitStage.stage != OitStage.ACCUMULATE) return null;
             // Storage clearing is queued on this same native encoder, so even a failed pass creation retains it through submit.
             uses(encoder, world);
             return new Selection(encoder, world, world.extendOit(encoder, descriptor), true);
         }
+        if (DEBUG_SELECTIONS++ < 12) foundry.veil.Veil.LOGGER.info("dynamic select: attachments={} mask={} matches={} oit={}",
+                descriptor.attachments().size(), world.mask(), world.matches(descriptor), oitStage != null);
         if (!world.matches(descriptor)) return null;
         uses(encoder, world);
         try (var ignored = suspend()) {
@@ -97,7 +102,7 @@ public final class NativeDynamicBuffers {
     public static CompiledRenderPipeline pipeline(RenderPass pass, CompiledRenderPipeline base) {
         Selection selection = PASSES.get(pass);
         if (selection == null) return base;
-        var lease = selection.world.pipeline(base, selection.accumulation);
+        var lease = selection.world.pipeline(base, selection.accumulation, pass.activeSubpass());
         selection.submission.pipelines.add(lease);
         return lease.pipeline();
     }

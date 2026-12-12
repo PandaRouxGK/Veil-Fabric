@@ -110,8 +110,7 @@ public final class NativeDynamicCoverage implements AutoCloseable {
                 program.setTexture("Payload", this.payload(type), this.generation.sampler);
                 program.setTexture("PackedW", this.packedW(index / 3), this.generation.sampler);
                 try (var pass = encoder.createRenderPass(() -> "Resolve native generic property coverage",
-                    com.mojang.renderpearl.api.pipeline.RenderPassLayout.simple("Native property coverage resolve", destination.texture().getFormat(), 1),
-                    destination, Optional.empty())) {
+                    this.generation.resolveLayouts.get(index), destination, Optional.empty())) {
                     program.bind(pass); pass.draw(3, 1, 0, 0);
                 }
             }
@@ -135,6 +134,7 @@ public final class NativeDynamicCoverage implements AutoCloseable {
         final GpuSampler sampler;
         final GpuShaderProgram initializer;
         final List<GpuShaderProgram> resolvers;
+        final List<com.mojang.renderpearl.api.pipeline.RenderPassLayout> resolveLayouts;
         int references = 1;
         Generation(int width, int height, int mask) {
             if ((mask & ~((1 << DynamicBufferType.values().length) - 1)) != 0 || width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid native property coverage dimensions/mask");
@@ -142,6 +142,7 @@ public final class NativeDynamicCoverage implements AutoCloseable {
             this.width = width; this.height = height; this.mask = mask; this.types = List.of(DynamicBufferType.decode(mask));
             GpuFramebuffer target = null; GpuSampler sampled = null; GpuShaderProgram initialize = null;
             var compiled = new ArrayList<GpuShaderProgram>();
+            var layouts = new ArrayList<com.mojang.renderpearl.api.pipeline.RenderPassLayout>();
             try {
                 if (mask != 0) {
                     var builder = GpuFramebuffer.builder("Native generic property coverage storage", width, height);
@@ -154,18 +155,23 @@ public final class NativeDynamicCoverage implements AutoCloseable {
                     var state = base("initialize").withBindGroupLayout(bindings.build()).withShaderDefine("VEIL_CAPTURE_COUNT", this.types.size())
                             .withShaderDefine("VEIL_CAPTURE_SECOND_LOCATION", this.types.size() + 1);
                     for (int index = 0; index < extraTargetCount(mask); index++) state.withColorTargetState(index, new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_ALL));
-                    initialize = compile(state.withFragmentShader(Identifier.parse("veil:core/dynamic_coverage_initialize")).build());
+                    // 26.4 binds a program to one exact subpass, so compile against the real pass layouts.
+                    initialize = compile(state.withFragmentShader(Identifier.parse("veil:core/dynamic_coverage_initialize")).build(), target.subpass());
                     for (int index = 0; index < this.types.size(); index++) {
                         var resolveBindings = BindGroupLayout.builder().withUniform("Payload", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("PackedW", UniformType.COMBINED_IMAGE_SAMPLER).build();
+                        var layout = com.mojang.renderpearl.api.pipeline.RenderPassLayout.simple("Native property coverage resolve",
+                                this.types.get(index).gpuFormat(), 1);
+                        layouts.add(layout);
                         compiled.add(compile(base("resolve_" + this.types.get(index).getName()).withFragmentShader(Identifier.parse("veil:core/dynamic_coverage_resolve"))
                                 .withBindGroupLayout(resolveBindings).withShaderDefine("VEIL_CAPTURE_W_CHANNEL", index % 3)
-                                .withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_ALL)).build()));
+                                .withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_ALL)).build(), layout.subpass(0)));
                     }
                 }
             } catch (RuntimeException | Error failure) {
                 compiled.forEach(GpuShaderProgram::close); if (initialize != null) initialize.close(); if (sampled != null) sampled.close(); if (target != null) target.close(); throw failure;
             }
             this.storage = target; this.sampler = sampled; this.initializer = initialize; this.resolvers = List.copyOf(compiled);
+            this.resolveLayouts = List.copyOf(layouts);
         }
         void release() {
             if (--this.references != 0) return;
@@ -178,7 +184,10 @@ public final class NativeDynamicCoverage implements AutoCloseable {
                 .withVertexShader(Identifier.parse("veil:core/dynamic_coverage")).withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                 .withCull(false).withDepthStencilState(Optional.empty());
     }
-    private GpuShaderProgram compile(RenderPipeline definition) {
-        try (var source = new GpuShaderSource(this.resources)) { return new GpuShaderProgram(this.device, definition, source, Runnable::run); }
+    private GpuShaderProgram compile(RenderPipeline definition, com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass) {
+        // The real files live under assets/<namespace>/shaders, so the source needs that program folder.
+        try (var source = new GpuShaderSource(this.resources, "shaders", "shaders/include", java.util.Map.of())) {
+            return new GpuShaderProgram(this.device, definition, subpass, source, Runnable::run);
+        }
     }
 }

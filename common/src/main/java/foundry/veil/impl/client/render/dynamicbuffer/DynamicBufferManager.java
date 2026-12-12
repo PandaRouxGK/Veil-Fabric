@@ -24,6 +24,7 @@ import java.util.function.Consumer;
  * freezes the exact mask/storage used by an extracted world and survives subsequent changes.
  */
 public final class DynamicBufferManager implements AutoCloseable {
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("Veil");
     private final GpuDevice device;
     private final ResourceManager resources;
     private final VanillaShaderCompiler compiler;
@@ -55,6 +56,15 @@ public final class DynamicBufferManager implements AutoCloseable {
         if (this.requests.getOrDefault(owner, 0) == mask) return false;
         int combined = mask;
         for (var request : this.requests.entrySet()) if (!request.getKey().equals(owner)) combined |= request.getValue();
+        // A device with few color attachments cannot carry every buffer; refuse the request instead of
+        // failing a frame later when the extended pass or its pipeline exceeds the limit.
+        int required = 1 + Math.max(NativeDynamicCoverage.extraTargetCount(combined), NativeDynamicOit.extraTargetCount(combined));
+        if (required > com.mojang.renderpearl.api.pipeline.ColorTargetState.MAX_COLOR_TARGETS) {
+            LOGGER.warn("Cannot enable dynamic buffers {}: {} color attachments needed, device supports {}",
+                    java.util.Arrays.toString(DynamicBufferType.decode(combined)), required,
+                    com.mojang.renderpearl.api.pipeline.ColorTargetState.MAX_COLOR_TARGETS);
+            return false;
+        }
         // Allocation can fail without modifying either the combined mask or its source requests.
         this.target.configure(this.width, this.height, combined);
         if (mask == 0) this.requests.remove(owner); else this.requests.put(owner, mask);
@@ -130,13 +140,16 @@ public final class DynamicBufferManager implements AutoCloseable {
         public GpuTextureView texture(DynamicBufferType type) { this.ensureLive(); return this.snapshot.texture(type); }
         public void clear(CommandEncoder encoder) { this.ensureLive(); this.snapshot.clear(encoder); }
         public World retain() { this.ensureLive(); this.references++; return this; }
+        /** The world pass carries the main color, with the main depth when the caller has one. */
         public boolean matches(RenderPassDescriptor descriptor) {
             this.ensureLive();
-            return this.mask() != 0 && descriptor.attachments().size() == 1
-                    && descriptor.attachments().getFirst() != null
-                    && descriptor.attachments().getFirst().textureView().texture() == this.color.texture()
-                    && (descriptor.attachments().size() < 2 || this.depth != null
-                        && descriptor.attachments().getLast().textureView().texture() == this.depth.texture());
+            var attachments = descriptor.attachments();
+            if (this.mask() == 0 || attachments.isEmpty() || attachments.size() > 2) return false;
+            var color = attachments.getFirst();
+            if (color == null || color.textureView().texture() != this.color.texture()) return false;
+            if (attachments.size() == 1) return true;
+            var depth = attachments.getLast();
+            return this.depth != null && depth != null && depth.textureView().texture() == this.depth.texture();
         }
         public RenderPassDescriptor extend(RenderPassDescriptor descriptor) { this.ensureLive(); return this.snapshot.extend(descriptor); }
         RenderPassDescriptor extendCoverage(CommandEncoder encoder, RenderPassDescriptor descriptor) {
@@ -155,17 +168,23 @@ public final class DynamicBufferManager implements AutoCloseable {
             }
             return this.oit.extend(descriptor);
         }
-        public VanillaShaderCompiler.Lease pipeline(CompiledRenderPipeline base) {
-            return this.pipeline(base, false);
+        public VanillaShaderCompiler.Lease pipeline(CompiledRenderPipeline base,
+                com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass) {
+            return this.pipeline(base, false, subpass);
         }
-        VanillaShaderCompiler.Lease pipeline(CompiledRenderPipeline base, boolean accumulation) {
+        VanillaShaderCompiler.Lease pipeline(CompiledRenderPipeline base, boolean accumulation,
+                com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass) {
             this.ensureLive();
             RenderPipeline definition = NativePipelineBridge.actualDefinition(base)
                     .or(() -> NativePipelineBridge.originalDefinition(base))
                     .orElseThrow(() -> new IllegalArgumentException("World pipeline has no native source metadata: " + base));
-            RenderPipeline variant = accumulation ? Objects.requireNonNull(this.oit).pipeline(definition)
+            // Every subpass of the extended OIT pass must declare the appended property targets.
+            RenderPipeline variant = accumulation
+                    ? NativeDynamicOit.isAccumulate(definition)
+                        ? Objects.requireNonNull(this.oit).pipeline(definition)
+                        : Objects.requireNonNull(this.oit).compositePipeline(definition)
                     : this.coverage == null ? this.snapshot.pipeline(definition) : this.coverage.pipeline(definition);
-            return DynamicBufferManager.this.compiler.retain(base, variant, this.mask());
+            return DynamicBufferManager.this.compiler.retain(base, variant, this.mask(), subpass);
         }
         boolean hasOit() { return this.oit != null; }
         void composeOit(CommandEncoder encoder, GpuTextureView nativeAccumulation, GpuTextureView depthBounds, GpuTextureView[] coefficients) {

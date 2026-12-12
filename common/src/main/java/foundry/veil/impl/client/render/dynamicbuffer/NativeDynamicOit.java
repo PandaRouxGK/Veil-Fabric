@@ -36,6 +36,10 @@ public final class NativeDynamicOit implements AutoCloseable {
         this.device = Objects.requireNonNull(device); this.resources = Objects.requireNonNull(resources);
         this.current = new Generation(width, height, mask);
     }
+    /** 26.4 selects the OIT subpass by shader define, not by a stage argument. */
+    public static boolean isAccumulate(RenderPipeline pipeline) {
+        return pipeline.getShaderDefines().flags().contains("OIT_ACCUMULATE") || pipeline.getShaderDefines().values().containsKey("OIT_ACCUMULATE");
+    }
     public static int weightTargetCount(int mask) { return (DynamicBufferType.decode(mask).length + 3) / 4; }
     public static int extraTargetCount(int mask) { return DynamicBufferType.decode(mask).length + weightTargetCount(mask); }
     public void configure(int width, int height, int mask) {
@@ -89,14 +93,28 @@ public final class NativeDynamicOit implements AutoCloseable {
         public RenderPipeline pipeline(RenderPipeline original) {
             this.ensureOpen();
             if (this.generation.mask == 0) return original;
-            if (!original.getShaderDefines().flags().contains("OIT_ACCUMULATE") && !original.getShaderDefines().values().containsKey("OIT_ACCUMULATE"))
-                throw new IllegalArgumentException("OIT properties require the native ACCUMULATE stage");
-            validateAttachmentCount(original.getColorTargetStates().size() + extraTargetCount(this.generation.mask));
+            if (!isAccumulate(original)) throw new IllegalArgumentException("OIT properties require the native ACCUMULATE stage");
             var colors = new ArrayList<>(original.getColorTargetStates());
             Optional<BlendFunction> nativeBlend = colors.stream().filter(Objects::nonNull).findFirst().orElseThrow().blendFunction();
             if (nativeBlend.isEmpty()) throw new IllegalArgumentException("Native OIT accumulation must use additive blending");
             for (int index = 0; index < extraTargetCount(this.generation.mask); index++)
                 colors.add(new ColorTargetState(nativeBlend, ColorTargetState.WRITE_ALL));
+            return extend(original, colors);
+        }
+        /**
+         * The other subpasses of the same extended pass keep their own writes. They still declare the
+         * appended targets with no write mask, so every subpass pipeline matches the pass attachments.
+         */
+        public RenderPipeline compositePipeline(RenderPipeline original) {
+            this.ensureOpen();
+            if (this.generation.mask == 0) return original;
+            var colors = new ArrayList<>(original.getColorTargetStates());
+            for (int index = 0; index < extraTargetCount(this.generation.mask); index++)
+                colors.add(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_NONE));
+            return extend(original, colors);
+        }
+        private RenderPipeline extend(RenderPipeline original, List<ColorTargetState> colors) {
+            validateAttachmentCount(colors.size());
             var snippet = new RenderPipeline.Snippet(original.getShaders(), Optional.of(original.getShaderDefines()), Optional.of(original.getBindGroupLayouts()),
                     colors.toArray(ColorTargetState[]::new), colors.size(), Optional.ofNullable(original.getDepthStencilState()),
                     Optional.of(original.getPolygonMode()), Optional.of(original.isCull()), original.getVertexFormatBindings().toArray(VertexFormat[]::new),
@@ -137,8 +155,7 @@ public final class NativeDynamicOit implements AutoCloseable {
                 program.setTexture("VanillaAccum", vanillaAccum, this.generation.sampler);
                 for (int coefficient = 0; coefficient < coefficients.length; coefficient++) program.setTexture("Coeff" + coefficient, coefficients[coefficient], this.generation.sampler);
                 try (var pass = encoder.createRenderPass(() -> "Resolve native OIT property",
-                    com.mojang.renderpearl.api.pipeline.RenderPassLayout.simple("Native OIT resolve", destinations.get(index).texture().getFormat(), 1),
-                    destinations.get(index), Optional.empty())) {
+                    this.generation.resolveLayouts.get(index), destinations.get(index), Optional.empty())) {
                     program.bind(pass); pass.draw(3, 1, 0, 0);
                 }
             }
@@ -161,6 +178,7 @@ public final class NativeDynamicOit implements AutoCloseable {
         final List<DynamicBufferType> types;
         final GpuFramebuffer accum, opaque;
         final List<GpuShaderProgram> composers;
+        final List<com.mojang.renderpearl.api.pipeline.RenderPassLayout> resolveLayouts;
         final GpuSampler sampler;
         int references = 1;
         Generation(int width, int height, int mask) {
@@ -171,6 +189,7 @@ public final class NativeDynamicOit implements AutoCloseable {
             GpuFramebuffer accumulation = null, snapshots = null;
             GpuSampler ownedSampler = null;
             var programs = new ArrayList<GpuShaderProgram>();
+            var layouts = new ArrayList<com.mojang.renderpearl.api.pipeline.RenderPassLayout>();
             try {
                 if (mask != 0) {
                     var outputs = GpuFramebuffer.builder("Native OIT dynamic accumulation", width, height);
@@ -179,13 +198,20 @@ public final class NativeDynamicOit implements AutoCloseable {
                     var copies = GpuFramebuffer.builder("Native OIT opaque property snapshots", width, height);
                     this.types.forEach(type -> copies.color(type.gpuFormat())); snapshots = copies.build(NativeDynamicOit.this.device);
                     ownedSampler = NativeDynamicOit.this.device.createSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.NEAREST, FilterMode.NEAREST, 1, OptionalDouble.empty());
-                    for (int index = 0; index < this.types.size(); index++) programs.add(compile(this.types.get(index).gpuFormat(), index % 4));
+                    // 26.4 binds a program to one exact subpass, so compile against the real resolve layout.
+                    for (int index = 0; index < this.types.size(); index++) {
+                        var layout = com.mojang.renderpearl.api.pipeline.RenderPassLayout.simple("Native OIT resolve",
+                                this.types.get(index).gpuFormat(), 1);
+                        layouts.add(layout);
+                        programs.add(compile(this.types.get(index).gpuFormat(), index % 4, layout.subpass(0)));
+                    }
                 }
             } catch (RuntimeException | Error failure) {
                 programs.forEach(GpuShaderProgram::close); if (ownedSampler != null) ownedSampler.close();
                 if (snapshots != null) snapshots.close(); if (accumulation != null) accumulation.close(); throw failure;
             }
             this.accum = accumulation; this.opaque = snapshots; this.sampler = ownedSampler; this.composers = List.copyOf(programs);
+            this.resolveLayouts = List.copyOf(layouts);
         }
         void release() {
             if (--this.references != 0) return;
@@ -193,7 +219,7 @@ public final class NativeDynamicOit implements AutoCloseable {
             if (this.sampler != null) this.sampler.close(); if (this.opaque != null) this.opaque.close(); if (this.accum != null) this.accum.close();
         }
     }
-    private GpuShaderProgram compile(GpuFormat format, int channel) {
+    private GpuShaderProgram compile(GpuFormat format, int channel, com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass) {
         var bindings = BindGroupLayout.builder();
         // The genuine native include declares Projection; native reflection retains its declaration for this resolve too.
         bindings.withUniform("Projection", UniformType.UNIFORM_BUFFER);
@@ -205,6 +231,9 @@ public final class NativeDynamicOit implements AutoCloseable {
                 .withBindGroupLayout(bindings.build()).withShaderDefine("OIT").withShaderDefine("OIT_COEFF_COUNT", LevelRenderer.OIT_TRANSMITTANCE_TARGET_COUNT)
                 .withShaderDefine("VEIL_OIT_WEIGHT_CHANNEL", channel)
                 .withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_ALL)).build();
-        try (var source = new GpuShaderSource(this.resources)) { return new GpuShaderProgram(this.device, pipeline, source, Runnable::run); }
+        // The real files live under assets/<namespace>/shaders, so the source needs that program folder.
+        try (var source = new GpuShaderSource(this.resources, "shaders", "shaders/include", java.util.Map.of())) {
+            return new GpuShaderProgram(this.device, pipeline, source, Runnable::run);
+        }
     }
 }

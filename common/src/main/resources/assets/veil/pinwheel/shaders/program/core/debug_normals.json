@@ -1,0 +1,18 @@
+{
+  "vertex": "veil:blit_screen",
+  "fragment": "veil:core/debug_normals",
+  "textures": {
+    "DiffuseSampler0": {
+      "type": "framebuffer",
+      "name": "minecraft:main"
+    },
+    "VeilDynamicAlbedo": {
+      "type": "dynamic_buffer",
+      "name": "albedo"
+    },
+    "VeilDynamicNormal": {
+      "type": "dynamic_buffer",
+      "name": "normal"
+    }
+  }
+}
