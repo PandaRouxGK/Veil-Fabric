@@ -111,6 +111,10 @@ public class DynamicBufferProcessor implements ShaderPreProcessor {
         boolean modified = false;
         if (ctx instanceof ShaderPreProcessor.MinecraftContext minecraftContext) {
             VertexFormat vertexFormat = minecraftContext.vertexFormat();
+            if (Boolean.getBoolean("veil.debug.dynamic")) {
+                LOGGER.info("dynamic source: {} {} format={} mask={}", Objects.requireNonNull(ctx.name()).getPath(),
+                        ctx.typeName(), vertexFormat, data.get("mask"));
+            }
             if (ctx.isVertex() && injectLightmap) {
                 Optional<GlslNode> sampleLightmapOptional = mainFunction.stream().filter(node -> {
                     if (!(node instanceof GlslInvokeFunctionNode invokeFunctionNode) || invokeFunctionNode.getParameters().size() != 2) {
@@ -222,6 +226,16 @@ public class DynamicBufferProcessor implements ShaderPreProcessor {
                         modified = true;
                     }
 
+                    // Native 26.4 terrain has no Normal or Position attribute: the shader decodes the
+                    // vertex from a buffer, so the surface normal comes from the view-space position.
+                    // The fragment stage has no such field, so it reads the vertex stage's decision.
+                    Optional<GlslNewFieldNode> sourcePosition = mainFunction.stream().filter(GlslNewFieldNode.class::isInstance)
+                            .map(GlslNewFieldNode.class::cast)
+                            .filter(field -> "pos".equals(field.getName()) || "Position".equals(field.getName()))
+                            .findFirst();
+                    boolean derivativeNormal = ctx.isFragment()
+                            ? Boolean.TRUE.equals(data.get("veil:dynamic_derivative_normal"))
+                            : (vertexFormat != null && vertexFormat.contains("Position")) || sourcePosition.isPresent();
                     if (vertexFormat != null && vertexFormat.contains("Normal")) {
                         if (ctx.isVertex()) {
                             Optional<GlslNewFieldNode> fieldOptional = tree.field("Normal");
@@ -239,12 +253,11 @@ public class DynamicBufferProcessor implements ShaderPreProcessor {
                                 modified = true;
                             }
                         }
-                    } else if (vertexFormat != null && vertexFormat.contains("Position")) {
+                    } else if (derivativeNormal) {
                         // Native terrain/block formats no longer carry normals. Preserve real surface
                         // orientation by differentiating a view-space position varying in the fragment.
                         if (ctx.isVertex()) {
-                            String position = mainFunction.stream().filter(node -> node instanceof GlslNewFieldNode field && "pos".equals(field.getName()))
-                                    .findAny().isPresent() ? "pos" : "Position";
+                            String position = sourcePosition.map(GlslNewFieldNode::getName).orElse("Position");
                             treeBody.add(GlslInjectionPoint.BEFORE_MAIN, GlslParser.parseExpression(varying(ctx, type, "out", "vec3", "Pass" + type.getSourceName(), tree)));
                             mainFunctionBody.add(GlslParser.parseExpression("Pass" + type.getSourceName() + " = (ModelViewMat * vec4(" + position + ", 1.0)).xyz"));
                             data.compute("mask", (s, o) -> (o instanceof Integer val ? val : 0) | type.getMask());
@@ -318,6 +331,17 @@ public class DynamicBufferProcessor implements ShaderPreProcessor {
                             }
                         }
                         modified = true;
+                    } else if (ctx.isFragment()) {
+                        // Attribute-less native terrain (26.4) has no vertex tint to pass through, so its
+                        // albedo target holds the sampled base texture alone.
+                        Optional<GlslNode> sample = mainFunction.stream().map(DynamicBufferProcessor::albedoSample)
+                                .flatMap(Optional::stream).findFirst();
+                        if (sample.isPresent()) {
+                            treeBody.add(GlslInjectionPoint.BEFORE_MAIN, GlslParser.parseExpression(output));
+                            mainFunctionBody.add(new GlslAssignmentNode(new GlslVariableNode(type.getSourceName()),
+                                    sample.get(), GlslAssignmentNode.Operand.EQUAL));
+                            modified = true;
+                        }
                     }
                 }
             }
@@ -434,6 +458,10 @@ public class DynamicBufferProcessor implements ShaderPreProcessor {
             this.producedBuffers = 0;
             for (DynamicBufferType type : types) {
                 if (tree.field(type.getSourceName()).isPresent()) this.producedBuffers |= type.getMask();
+            }
+            if (Boolean.getBoolean("veil.debug.dynamic")) {
+                LOGGER.info("dynamic outputs: {} mask={} produced={}", Objects.requireNonNull(ctx.name()).getPath(),
+                        data.get("mask"), this.producedBuffers);
             }
         }
     }
