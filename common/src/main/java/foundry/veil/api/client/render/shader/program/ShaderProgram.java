@@ -1,8 +1,8 @@
 package foundry.veil.api.client.render.shader.program;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import foundry.veil.api.client.render.shader.ShaderFeature;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;

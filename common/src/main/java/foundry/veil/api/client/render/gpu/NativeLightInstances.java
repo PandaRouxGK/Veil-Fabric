@@ -1,7 +1,7 @@
 package foundry.veil.api.client.render.gpu;
 
 import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import java.nio.ByteBuffer;
 
 /** Actual native instance layouts, with a portable aligned area-light stride. */

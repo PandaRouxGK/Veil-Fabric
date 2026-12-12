@@ -46,7 +46,7 @@ public final class NativeBlockModelBaker {
         }catch(IOException failure){throw new UncheckedIOException("Cannot load block model resource "+id,failure);}
     }
     private static SpriteLoader.Preparations snapshot(TextureAtlas atlas){
-        final var texture=atlas.getTexture();return new SpriteLoader.Preparations(texture.getWidth(0),texture.getHeight(0),texture.getMipLevels()-1,
+        final var texture=atlas.getTexture().texture();return new SpriteLoader.Preparations(texture.getWidth(0),texture.getHeight(0),texture.getMipLevels()-1,
                 atlas.missingSprite(),((TextureAtlasExtension)atlas).veil$sprites(),CompletableFuture.completedFuture(null));
     }
     private record Resolved(Identifier id,UnbakedModel wrapped,@Nullable ResolvedModel parent) implements ResolvedModel{

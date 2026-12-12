@@ -6,7 +6,7 @@ import com.google.gson.JsonDeserializer;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import foundry.veil.api.client.render.gpu.GpuShaderProgram;
 import foundry.veil.api.client.render.gpu.GpuShaderSource;
@@ -151,7 +151,7 @@ public class ShaderManager extends SimplePreparableReloadListener<Map<Identifier
         RenderPipeline state = key.state;
         var defines = new RenderPipeline.Snippet(Map.of(), Optional.of(state.getShaderDefines()), Optional.empty(),
                 new ColorTargetState[0], 0, Optional.empty(), Optional.empty(), Optional.empty(),
-                new com.mojang.renderpearl.api.vertex.VertexFormat[0], Optional.empty(), 0);
+                new com.mojang.blaze3d.vertex.VertexFormat[0], Optional.empty(), 0);
         var builder = RenderPipeline.builder(defines).withLocation(key.name)
                 .withVertexShader(definition.vertex()).withFragmentShader(definition.fragment())
                 .withPrimitiveTopology(state.getPrimitiveTopology()).withPolygonMode(state.getPolygonMode())
@@ -162,7 +162,7 @@ public class ShaderManager extends SimplePreparableReloadListener<Map<Identifier
             ColorTargetState target = state.getColorTargetStates().get(index);
             if (target == null) builder.withUnusedColorTargetState(index);
             else builder.withColorTargetState(index, definition.blendMode() == null ? target
-                    : new ColorTargetState(Optional.of(definition.blendMode().toBlendFunction()), target.format(), target.writeMask()));
+                    : new ColorTargetState(Optional.of(definition.blendMode().toBlendFunction()), target.writeMask()));
         }
         Set<String> bindings = new HashSet<>();
         state.getBindGroupLayouts().forEach(layout -> {

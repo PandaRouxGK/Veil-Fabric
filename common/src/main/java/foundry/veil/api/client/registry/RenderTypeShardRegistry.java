@@ -1,7 +1,7 @@
 package foundry.veil.api.client.registry;
 
 import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import foundry.veil.api.client.render.rendertype.VeilRenderType;
 import foundry.veil.api.client.render.rendertype.VeilRenderTypeBuilder;
 import foundry.veil.impl.client.render.rendertype.NativeRenderTypeDraws;
@@ -62,9 +62,10 @@ public final class RenderTypeShardRegistry {
         for (var operation : operations) builder = Objects.requireNonNull(operation.apply(builder), "A render-type transform returned null");
         final var state = builder.create();
         final var colors = new ArrayList<GpuFormat>();
-        for (var target : type.pipeline().getColorTargetStates()) colors.add(target == null ? null : target.format());
+        final var sourcePipeline = ((foundry.veil.mixin.rendertype.accessor.RenderSetupAccessor) (Object) access.veil$getState()).veil$getPipelineProvider().apply(null);
+        for (var target : sourcePipeline.getColorTargetStates()) if (target != null) colors.add(GpuFormat.RGBA8_UNORM);
         final RenderPipeline pipeline = VeilRenderTypeBuilder.pipeline(Identifier.fromNamespaceAndPath("veil", "modifier/" + revision++),
-                state, type.format(), type.primitiveTopology(), colors, type.pipeline().getDepthStencilState() == null ? null : GpuFormat.D32_FLOAT);
+                state, type.format(), type.primitiveTopology(), colors, sourcePipeline.getDepthStencilState() == null ? null : GpuFormat.D32_FLOAT);
         final var setup = VeilRenderTypeBuilder.setup(pipeline, state, type.affectsCrumbling(), type.sortOnUpload(), type.outline().isPresent());
         final var replacement = constructing(() -> RenderTypeAccessor.veil$create(VeilRenderType.getName(type), setup));
         access.veil$setState(setup);

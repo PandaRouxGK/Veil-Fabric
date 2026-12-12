@@ -6,21 +6,21 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import java.io.IOException;
 import java.util.concurrent.*;
 
-/** Resource 4x3 cross, prepared off-thread and uploaded by native ReloadableTexture.apply. */
-public class SimpleCubemapTexture extends CubemapTexture implements VeilPreloadedTexture {
+/** Resource 4x3 cross, prepared off-thread and uploaded by the native layered provider. */
+public class SimpleCubemapTexture extends CubemapTexture implements VeilPreloadedTexture, AutoCloseable {
     private CompletableFuture<TextureContents> prepared;
     public SimpleCubemapTexture(Identifier location){super(location);}
     private TextureContents prepare(ResourceManager resources)throws IOException {
-        try(var original=TextureContents.load(resources,resourceId())) {
+        try(var original=TextureContents.load(resources,location())) {
             try {return new TextureContents(NativeTextureImages.cross(original.image()),original.metadata());}
-            catch(IllegalArgumentException failure){throw new IOException("Invalid cubemap cross: "+resourceId(),failure);}
+            catch(IllegalArgumentException failure){throw new IOException("Invalid cubemap cross: "+location(),failure);}
         }
     }
     @Override public synchronized CompletableFuture<?> preload(ResourceManager resources,Executor workers) {
         if(prepared==null)prepared=CompletableFuture.supplyAsync(()->{try{return prepare(resources);}catch(IOException failure){throw new CompletionException(failure);}},workers);
         return prepared;
     }
-    @Override public TextureContents loadContents(ResourceManager resources)throws IOException {
+    @Override public TextureContents prepareState(ResourceManager resources,Identifier id)throws IOException {
         final CompletableFuture<TextureContents> pending;
         synchronized(this){pending=prepared;prepared=null;}
         if(pending==null)return prepare(resources);
@@ -30,6 +30,5 @@ public class SimpleCubemapTexture extends CubemapTexture implements VeilPreloade
         final CompletableFuture<TextureContents> pending;
         synchronized(this){pending=prepared;prepared=null;}
         if(pending!=null)pending.thenAccept(TextureContents::close);
-        super.close();
     }
 }

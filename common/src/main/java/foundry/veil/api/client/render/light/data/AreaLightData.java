@@ -218,7 +218,7 @@ public class AreaLightData extends LightData implements InstancedLightData, DDAL
         this.size.get(buffer.position(), buffer);
         buffer.position(buffer.position() + Float.BYTES * 2);
 
-        buffer.putShort((short) Mth.clamp((int) (this.angle * MAX_ANGLE_SIZE), 0, 65535));
+        buffer.putShort((short) Math.clamp((int) (this.angle * MAX_ANGLE_SIZE), 0, 65535));
         buffer.putFloat(this.distance);
         buffer.putFloat(this.occlusionEnabled ? 1.0F : 0.0F);
     }

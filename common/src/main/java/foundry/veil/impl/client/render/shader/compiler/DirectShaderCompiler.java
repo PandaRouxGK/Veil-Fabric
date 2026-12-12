@@ -1,8 +1,8 @@
 package foundry.veil.impl.client.render.shader.compiler;
 
 import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import foundry.veil.api.client.render.gpu.GpuPipeline;
 import foundry.veil.api.client.render.gpu.GpuShaderSource;
 import foundry.veil.api.client.render.shader.compiler.CompiledShader;

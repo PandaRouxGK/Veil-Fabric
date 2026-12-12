@@ -7,7 +7,8 @@ import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
@@ -57,7 +58,8 @@ public final class GpuFullscreenPass implements AutoCloseable {
         GpuShaderProgram pipeline = this.pipelines.computeIfAbsent(target.texture().getFormat(), this::compile);
         pipeline.setTexture("InSampler", source, this.sampler);
         pipeline.prepare(encoder);
-        try (var pass = encoder.createRenderPass(() -> "Veil fullscreen blit", target, Optional.empty())) {
+        RenderPassLayout layout = RenderPassLayout.simple("Veil fullscreen blit", target.texture().getFormat(), 1);
+        try (var pass = encoder.createRenderPass(() -> "Veil fullscreen blit", layout, target, Optional.empty())) {
             pipeline.bind(pass);
             pass.draw(3, 1, 0, 0);
         }
@@ -69,9 +71,10 @@ public final class GpuFullscreenPass implements AutoCloseable {
                 .withVertexShader(SHADER).withFragmentShader(SHADER)
                 .withBindGroupLayout(INPUT).withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                 .withCull(false).withDepthStencilState(Optional.empty())
-                .withColorTargetState(new ColorTargetState(this.blend, format, ColorTargetState.WRITE_ALL)).build();
+                .withColorTargetState(new ColorTargetState(this.blend, ColorTargetState.WRITE_ALL)).build();
+        RenderPassLayout layout = RenderPassLayout.simple("Veil fullscreen blit", format, 1);
         try (var source = new GpuShaderSource(this.resources)) {
-            return new GpuShaderProgram(this.device, definition, source, this.workers);
+            return new GpuShaderProgram(this.device, definition, layout.subpass(0), source, this.workers);
         }
     }
 

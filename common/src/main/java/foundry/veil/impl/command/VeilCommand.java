@@ -2,7 +2,6 @@ package foundry.veil.impl.command;
 
 import com.google.common.collect.Iterables;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import foundry.veil.Veil;
 import foundry.veil.api.network.VeilPacketManager;
@@ -12,11 +11,13 @@ import foundry.veil.impl.network.ClientboundClearPostProcessingPacket;
 import foundry.veil.impl.network.ClientboundRemovePostProcessingPacket;
 import foundry.veil.platform.VeilPlatform;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.IdentifierArgument;
-import net.minecraft.commands.synchronization.SuggestionProviders;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,8 +30,10 @@ import java.util.List;
 @ApiStatus.Internal
 public final class VeilCommand {
 
-    private static final SuggestionProvider<CommandSourceStack> PIPELINE_SUGGESTIONS = SuggestionProviders.register(Veil.veilPath("post_pipelines"),
-            (context, builder) -> context.getSource() instanceof VeilClientSuggestionProvider provider ? SharedSuggestionProvider.suggestResource(provider.veil$getPostPipelineNames(), builder) : builder.buildFuture());
+    private static final SuggestionProvider<CommandSourceStack> PIPELINE_SUGGESTIONS = SuggestionProviders.serverOnly(
+            (server, context, builder) -> context.getSource() instanceof VeilClientSuggestionProvider provider
+                    ? SuggestionContext.suggestResource(provider.veil$getPostPipelineNames(), builder)
+                    : builder.buildFuture());
 
     private VeilCommand() {
     }
@@ -41,7 +44,7 @@ public final class VeilCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("veil").
-                requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("post_processing")
                         .then(Commands.literal("add").then(Commands.argument("targets", EntityArgument.players())
                                 .then(Commands.argument("pipeline", IdentifierArgument.id()).suggests(PIPELINE_SUGGESTIONS)
@@ -50,10 +53,10 @@ public final class VeilCommand {
                                             Identifier pipeline = IdentifierArgument.getId(ctx, "pipeline");
                                             return addPipeline(ctx.getSource(), targets, pipeline, 1000);
                                         })
-                                        .then(Commands.argument("priority", IntegerArgumentType.integer()).executes(ctx -> {
+                                        .then(Commands.argument("priority", IntegerArgument.integer()).executes(ctx -> {
                                             Collection<ServerPlayer> targets = EntityArgument.getPlayers(ctx, "targets");
                                             Identifier pipeline = IdentifierArgument.getId(ctx, "pipeline");
-                                            int priority = IntegerArgumentType.getInteger(ctx, "priority");
+                                            int priority = IntegerArgument.getInteger(ctx, "priority");
                                             return addPipeline(ctx.getSource(), targets, pipeline, priority);
                                         }))
                                 )))

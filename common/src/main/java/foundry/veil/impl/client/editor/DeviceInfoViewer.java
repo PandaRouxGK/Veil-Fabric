@@ -28,7 +28,7 @@ public class DeviceInfoViewer extends SingleWindowInspector {
         value("Driver",info.driverInfo());value("Device type",info.type());value("Zero to one depth",info.isZZeroToOne());
         value("GPU timestamp period",info.timestampPeriod());value("Debug output",device.isDebuggingEnabled());
         ImGui.separator();final var limits=info.limits();
-        value("Maximum texture size",limits.maxTextureSize());value("Maximum color attachments",limits.maxColorAttachments());
+        value("Maximum texture size",limits.maxTextureSize());value("Maximum color attachments",com.mojang.renderpearl.api.pipeline.ColorTargetState.MAX_COLOR_TARGETS);
         value("Maximum anisotropy",limits.maxAnisotropy());value("Uniform offset alignment",limits.minUniformOffsetAlignment());
         value("Maximum allocation bytes",limits.maxMemoryAllocationSize());
         value("Maximum interleaved draws",limits.maxMultiDrawDirectInterleavedDrawCount());

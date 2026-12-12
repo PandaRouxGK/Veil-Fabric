@@ -7,7 +7,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.network.chat.Component;
 
 import java.util.Arrays;
@@ -41,7 +41,7 @@ public class ClientEnumArgument<T extends Enum<T>> implements ArgumentType<T> {
 
     @Override
     public <S> CompletableFuture<Suggestions> listSuggestions(final CommandContext<S> context, final SuggestionsBuilder builder) {
-        return SharedSuggestionProvider.suggest(Arrays.stream(this.enumClass.getEnumConstants()).map(value -> value.name().toLowerCase(Locale.ROOT)), builder);
+        return SuggestionContext.suggest(Arrays.stream(this.enumClass.getEnumConstants()).map(value -> value.name().toLowerCase(Locale.ROOT)), builder);
     }
 
     @Override

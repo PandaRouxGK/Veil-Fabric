@@ -5,8 +5,10 @@ import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.*;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import foundry.veil.api.client.render.dynamicbuffer.DynamicBufferType;
 import foundry.veil.api.client.render.gpu.GpuFramebuffer;
 import org.joml.Vector4f;
@@ -73,24 +75,20 @@ public final class NativeDynamicBufferTarget implements AutoCloseable {
         /** Preserve caller color/depth views, load/clear values, render area and label, appending only selected outputs. */
         public RenderPassDescriptor extend(RenderPassDescriptor caller) {
             this.ensureOpen(); Objects.requireNonNull(caller);
-            int count = caller.colorAttachments().size() + this.generation.types.size();
-            int limit = Math.min(ColorTargetState.MAX_COLOR_TARGETS, NativeDynamicBufferTarget.this.device.getDeviceInfo().limits().maxColorAttachments());
-            if (count > limit) throw new IllegalArgumentException("Native dynamic MRT needs " + count + " color attachments, device supports " + limit);
-            for (var attachment : caller.colorAttachments()) if (attachment != null) this.validateView(attachment.textureView());
-            if (caller.depthAttachment() != null) this.validateView(caller.depthAttachment().textureView());
-            var attachments = new ArrayList<>(caller.colorAttachments());
-            for (DynamicBufferType type : this.generation.types) attachments.add(new RenderPassDescriptor.Attachment<Optional<Vector4fc>>(this.texture(type), Optional.empty()));
-            return new RenderPassDescriptor(caller.label(), attachments, caller.depthAttachment(), caller.renderArea());
+            var extras = new ArrayList<GpuTextureView>();
+            for (DynamicBufferType type : this.generation.types) { GpuTextureView view = this.texture(type); this.validateView(view); extras.add(view); }
+            for (var attachment : caller.attachments()) this.validateView(attachment.textureView());
+            return GpuFramebuffer.extend(caller, "Native dynamic MRT extended pass", extras);
         }
         /** A genuine immutable pipeline variant, retaining every original shader/define/layout/state field. */
         public RenderPipeline pipeline(RenderPipeline original) {
             this.ensureOpen();
             int count = original.getColorTargetStates().size() + this.generation.types.size();
-            int limit = Math.min(ColorTargetState.MAX_COLOR_TARGETS, NativeDynamicBufferTarget.this.device.getDeviceInfo().limits().maxColorAttachments());
+            int limit = ColorTargetState.MAX_COLOR_TARGETS;
             if (count > limit) throw new IllegalArgumentException("Pipeline dynamic attachments exceed native device limits");
             var colors = new ArrayList<>(original.getColorTargetStates());
             Optional<BlendFunction> blend = colors.isEmpty() || colors.getFirst() == null ? Optional.empty() : colors.getFirst().blendFunction();
-            for (DynamicBufferType type : this.generation.types) colors.add(new ColorTargetState(blend, type.gpuFormat(), ColorTargetState.WRITE_ALL));
+            for (DynamicBufferType type : this.generation.types) colors.add(new ColorTargetState(blend, ColorTargetState.WRITE_ALL));
             var snippet = new RenderPipeline.Snippet(original.getShaders(), Optional.of(original.getShaderDefines()), Optional.of(original.getBindGroupLayouts()),
                     colors.toArray(ColorTargetState[]::new), colors.size(), Optional.ofNullable(original.getDepthStencilState()),
                     Optional.of(original.getPolygonMode()), Optional.of(original.isCull()), original.getVertexFormatBindings().toArray(VertexFormat[]::new),

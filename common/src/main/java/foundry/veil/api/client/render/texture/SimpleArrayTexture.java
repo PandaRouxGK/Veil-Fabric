@@ -1,5 +1,6 @@
 package foundry.veil.api.client.render.texture;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.renderer.texture.TextureContents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -7,8 +8,8 @@ import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** Resource layers prepare off-thread; native reload applies their real array texture/view. */
-public class SimpleArrayTexture extends ArrayTexture implements VeilPreloadedTexture {
+/** Resource layers prepare off-thread; the native upload applies their real array texture/view. */
+public class SimpleArrayTexture extends ArrayTexture implements VeilPreloadedTexture, AutoCloseable {
     private final Identifier[] locations;
     private CompletableFuture<TextureContents> prepared;
     public SimpleArrayTexture(Identifier... locations){super(first(locations),locations.length);this.locations=locations.clone();}
@@ -25,13 +26,13 @@ public class SimpleArrayTexture extends ArrayTexture implements VeilPreloadedTex
         if(prepared==null)prepared=CompletableFuture.supplyAsync(()->{try{return prepare(resources);}catch(IOException failure){throw new CompletionException(failure);}},workers);
         return prepared;
     }
-    @Override public TextureContents loadContents(ResourceManager resources)throws IOException {
+    @Override public TextureContents prepareState(ResourceManager resources,Identifier id)throws IOException {
         final CompletableFuture<TextureContents> pending;synchronized(this){pending=prepared;prepared=null;}
         if(pending==null)return prepare(resources);
         try{return pending.join();}catch(CompletionException failure){if(failure.getCause() instanceof IOException io)throw io;throw failure;}
     }
     @Override public void close() {
         final CompletableFuture<TextureContents> pending;synchronized(this){pending=prepared;prepared=null;}
-        if(pending!=null)pending.thenAccept(TextureContents::close);super.close();
+        if(pending!=null)pending.thenAccept(TextureContents::close);
     }
 }

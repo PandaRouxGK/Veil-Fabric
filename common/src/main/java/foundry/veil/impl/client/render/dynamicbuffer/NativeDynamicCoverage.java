@@ -5,6 +5,8 @@ import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.*;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.textures.*;
 import foundry.veil.api.client.render.dynamicbuffer.DynamicBufferType;
 import foundry.veil.api.client.render.gpu.*;
@@ -74,13 +76,14 @@ public final class NativeDynamicCoverage implements AutoCloseable {
         }
         public RenderPassDescriptor extend(RenderPassDescriptor caller) {
             this.ensureOpen();
-            NativeDynamicCoverage.this.validateCount(caller.colorAttachments().size() + extraTargetCount(this.mask()));
-            for (var attachment : caller.colorAttachments()) if (attachment != null) this.validate(attachment.textureView());
-            if (caller.depthAttachment() != null) this.validate(caller.depthAttachment().textureView());
-            var colors = new ArrayList<>(caller.colorAttachments());
-            for (int index = 0; index < extraTargetCount(this.mask()); index++)
-                colors.add(new RenderPassDescriptor.Attachment<Optional<Vector4fc>>(this.generation.storage.color(index).view(), Optional.empty()));
-            return new RenderPassDescriptor(caller.label(), colors, caller.depthAttachment(), caller.renderArea());
+            var extras = new ArrayList<GpuTextureView>();
+            for (int index = 0; index < extraTargetCount(this.mask()); index++) {
+                GpuTextureView view = this.generation.storage.color(index).view();
+                this.validate(view);
+                extras.add(view);
+            }
+            for (var attachment : caller.attachments()) this.validate(attachment.textureView());
+            return GpuFramebuffer.extend(caller, "Native property coverage extended pass", extras);
         }
         public RenderPipeline pipeline(RenderPipeline original) {
             this.ensureOpen(); if (this.mask() == 0) return original;
@@ -89,10 +92,10 @@ public final class NativeDynamicCoverage implements AutoCloseable {
             Optional<BlendFunction> blend = colors.stream().filter(Objects::nonNull).findFirst().orElseThrow().blendFunction();
             // W occupies RGB in the packed targets, so it receives the identical color equation and geometry alpha as XYZ.
             for (int index = 0; index < extraTargetCount(this.mask()); index++)
-                colors.add(new ColorTargetState(blend, GpuFormat.RGBA16_FLOAT, ColorTargetState.WRITE_ALL));
+                colors.add(new ColorTargetState(blend, ColorTargetState.WRITE_ALL));
             var snippet = new RenderPipeline.Snippet(original.getShaders(), Optional.of(original.getShaderDefines()), Optional.of(original.getBindGroupLayouts()),
                     colors.toArray(ColorTargetState[]::new), colors.size(), Optional.ofNullable(original.getDepthStencilState()),
-                    Optional.of(original.getPolygonMode()), Optional.of(original.isCull()), original.getVertexFormatBindings().toArray(com.mojang.renderpearl.api.vertex.VertexFormat[]::new),
+                    Optional.of(original.getPolygonMode()), Optional.of(original.isCull()), original.getVertexFormatBindings().toArray(com.mojang.blaze3d.vertex.VertexFormat[]::new),
                     Optional.of(original.getPrimitiveTopology()), original.pushConstantSize());
             return RenderPipeline.builder(snippet).withLocation(original.getLocation()).build();
         }
@@ -106,7 +109,9 @@ public final class NativeDynamicCoverage implements AutoCloseable {
                 GpuShaderProgram program = this.generation.resolvers.get(index);
                 program.setTexture("Payload", this.payload(type), this.generation.sampler);
                 program.setTexture("PackedW", this.packedW(index / 3), this.generation.sampler);
-                try (var pass = encoder.createRenderPass(() -> "Resolve native generic property coverage", destination, Optional.empty())) {
+                try (var pass = encoder.createRenderPass(() -> "Resolve native generic property coverage",
+                    com.mojang.renderpearl.api.pipeline.RenderPassLayout.simple("Native property coverage resolve", destination.texture().getFormat(), 1),
+                    destination, Optional.empty())) {
                     program.bind(pass); pass.draw(3, 1, 0, 0);
                 }
             }
@@ -120,7 +125,7 @@ public final class NativeDynamicCoverage implements AutoCloseable {
         @Override public void close() { if (!this.closed) { this.closed = true; this.generation.release(); } }
     }
     private void validateCount(int count) {
-        int limit = Math.min(ColorTargetState.MAX_COLOR_TARGETS, this.device.getDeviceInfo().limits().maxColorAttachments());
+        int limit = ColorTargetState.MAX_COLOR_TARGETS;
         if (count > limit) throw new IllegalArgumentException("Native property coverage needs " + count + " color attachments, device supports " + limit);
     }
     private final class Generation {
@@ -148,13 +153,13 @@ public final class NativeDynamicCoverage implements AutoCloseable {
                     for (int index = 0; index < this.types.size(); index++) bindings.withUniform("Input" + index, UniformType.COMBINED_IMAGE_SAMPLER);
                     var state = base("initialize").withBindGroupLayout(bindings.build()).withShaderDefine("VEIL_CAPTURE_COUNT", this.types.size())
                             .withShaderDefine("VEIL_CAPTURE_SECOND_LOCATION", this.types.size() + 1);
-                    for (int index = 0; index < extraTargetCount(mask); index++) state.withColorTargetState(index, new ColorTargetState(Optional.empty(), GpuFormat.RGBA16_FLOAT, ColorTargetState.WRITE_ALL));
+                    for (int index = 0; index < extraTargetCount(mask); index++) state.withColorTargetState(index, new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_ALL));
                     initialize = compile(state.withFragmentShader(Identifier.parse("veil:core/dynamic_coverage_initialize")).build());
                     for (int index = 0; index < this.types.size(); index++) {
                         var resolveBindings = BindGroupLayout.builder().withUniform("Payload", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("PackedW", UniformType.COMBINED_IMAGE_SAMPLER).build();
                         compiled.add(compile(base("resolve_" + this.types.get(index).getName()).withFragmentShader(Identifier.parse("veil:core/dynamic_coverage_resolve"))
                                 .withBindGroupLayout(resolveBindings).withShaderDefine("VEIL_CAPTURE_W_CHANNEL", index % 3)
-                                .withColorTargetState(new ColorTargetState(Optional.empty(), this.types.get(index).gpuFormat(), ColorTargetState.WRITE_ALL)).build()));
+                                .withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_ALL)).build()));
                     }
                 }
             } catch (RuntimeException | Error failure) {

@@ -1,6 +1,8 @@
 package foundry.veil.impl.client.editor;
 
 import com.mojang.renderpearl.api.pipeline.*;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import foundry.veil.api.client.editor.SingleWindowInspector;
 import foundry.veil.api.client.render.gpu.GpuShaderProgram;
 import foundry.veil.api.client.render.gpu.GpuUniformBuffer;
@@ -199,7 +201,7 @@ public final class ShaderInspector extends SingleWindowInspector implements Reso
         Runtime owner = runtime;
         if (owner == null) { this.sourceText = new ImString("Resource manager has not been bound"); }
         else try {
-            Identifier file = stage.idConverter().idToFile(id);
+            Identifier file = foundry.veil.api.client.render.shader.NativePipelineBridge.shaderFile(id, stage);
             if (this.selectedProgram() != null) {
                 Identifier custom = Identifier.fromNamespaceAndPath(id.getNamespace(), owner.shaders.getSourceSet().getFolder() + "/" + id.getPath() + (stage == ShaderType.VERTEX ? ".vsh" : ".fsh"));
                 if (owner.resources.getResource(custom).isPresent()) file = custom;

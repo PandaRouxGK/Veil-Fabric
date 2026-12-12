@@ -7,13 +7,13 @@ import foundry.veil.api.client.render.gpu.GpuShaderProgram;
 import foundry.veil.api.flare.modifier.PropertyModifier;
 import gg.moonflower.molangcompiler.api.MolangExpression;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.resources.Identifier;
 
 import java.util.List;
 import java.util.Optional;
 
-public class Sampler2DProperty extends Property<AbstractTexture> {
+public class Sampler2DProperty extends Property<TextureHandle> {
 
     private final Identifier source;
 
@@ -29,18 +29,18 @@ public class Sampler2DProperty extends Property<AbstractTexture> {
         if (!shader.hasUniform(name)) {
             return;
         }
-        AbstractTexture texture = this.overrideValue != null ? this.overrideValue
+        TextureHandle texture = this.overrideValue != null ? this.overrideValue
                 : Minecraft.getInstance().getTextureManager().getTexture(this.source);
-        shader.setTexture(name, texture.getTextureView(), texture.getSampler());
+        shader.setTexture(name, texture.textureView(), texture.sampler());
     }
 
     @Override
-    public void modify(AbstractTexture value, PropertyModifier.PropertyModifierMode mode, Optional<List<MolangExpression>> optionalMolang) {
+    public void modify(TextureHandle value, PropertyModifier.PropertyModifierMode mode, Optional<List<MolangExpression>> optionalMolang) {
         this.overrideValue = value;
     }
 
     @Override
-    protected AbstractTexture cloneValue(AbstractTexture value) {
+    protected TextureHandle cloneValue(TextureHandle value) {
         return value;
     }
 

@@ -74,7 +74,7 @@ public class VeilPackResources implements NativeResource {
         GpuSampler replacementSampler = null;
         try {
             final var upload = device.createCommandEncoder();
-            upload.writeToTexture(replacement, image);
+            upload.writeToTexture(replacement, image.getPixelBytes().duplicate(), 0, 0, 0, 0, image.getWidth(), image.getHeight());
             upload.submit();
             replacementView = device.createTextureView(replacement);
             final var filter = blur ? FilterMode.LINEAR : FilterMode.NEAREST;

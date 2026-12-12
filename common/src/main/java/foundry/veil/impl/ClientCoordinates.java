@@ -11,7 +11,8 @@ public final class ClientCoordinates {
     public static Vec3 resolve(Coordinates coordinates, Vec3 position, Vec2 rotation) {
         if (coordinates instanceof WorldCoordinates world)
             return new Vec3(world.x().get(position.x), world.y().get(position.y), world.z().get(position.z));
-        if (coordinates instanceof LocalCoordinates local) return local.apply(position, rotation);
+        if (coordinates instanceof LocalCoordinates.XYZ local) return local.apply(position, rotation);
+        if (coordinates instanceof LocalCoordinates.XZ local) return local.apply(position, rotation);
         throw new IllegalArgumentException("Unsupported native client coordinate owner: " + coordinates.getClass().getName());
     }
     private ClientCoordinates() { }

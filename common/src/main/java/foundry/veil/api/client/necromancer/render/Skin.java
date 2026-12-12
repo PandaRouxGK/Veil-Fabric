@@ -55,7 +55,7 @@ public final class Skin implements NativeResource {
         }
         return new Snapshot(output, this.indices);
     }
-    private static int channel(float value) { return java.lang.Math.round(Mth.clamp(value, 0, 1) * 255); }
+    private static int channel(float value) { return java.lang.Math.round(java.lang.Math.clamp(value, 0, 1) * 255); }
     public static final class Snapshot {
         private final List<DeformedVertex> vertices;
         private final int[] indices;
@@ -118,7 +118,7 @@ public final class Skin implements NativeResource {
         }
 
         private static byte normalIntValue(float value) {
-            return (byte) ((int) (Mth.clamp(value, -1.0F, 1.0F) * 127.0F) & 0xFF);
+            return (byte) ((int) (java.lang.Math.clamp(value, -1.0F, 1.0F) * 127.0F) & 0xFF);
         }
 
         public Builder startBone(String boneId) {

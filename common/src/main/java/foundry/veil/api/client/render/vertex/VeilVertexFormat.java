@@ -2,8 +2,8 @@ package foundry.veil.api.client.render.vertex;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormatElement;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 
 /** Native named attributes with explicit offsets; no mutable global vertex-element ID table. */
 public final class VeilVertexFormat {

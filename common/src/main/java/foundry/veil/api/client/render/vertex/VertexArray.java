@@ -7,10 +7,11 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import org.jetbrains.annotations.Nullable;
@@ -109,7 +110,7 @@ public final class VertexArray implements NativeResource, AutoCloseable {
     /** Every replacement owns separate storage so retained/recorded earlier draws keep their bytes. */
     public void uploadVertexBuffer(CommandEncoder encoder, int slot, ByteBuffer bytes, VertexFormat format, DrawUsage usage) {
         this.ensureOpen(); Objects.requireNonNull(usage); Objects.requireNonNull(format);
-        if (slot < 0 || slot >= RenderPass.MAX_VERTEX_BUFFERS || format.getVertexSize() <= 0 || bytes.remaining() % format.getVertexSize() != 0)
+        if (slot < 0 || slot >= CompiledRenderPipeline.CreateInfo.MAX_VERTEX_BUFFERS || format.getVertexSize() <= 0 || bytes.remaining() % format.getVertexSize() != 0)
             throw new IllegalArgumentException("Invalid vertex binding/stride");
         GpuBuffer replacement = this.allocate(encoder, bytes, GpuBuffer.USAGE_VERTEX, "/vertices/" + slot);
         GpuBuffer previous = this.owned.put(slot, replacement);
@@ -125,13 +126,13 @@ public final class VertexArray implements NativeResource, AutoCloseable {
         this.retire(previous);
     }
     /** Consumes the real Minecraft mesh, including sorted indices or the actual sequential topology pattern. */
-    public void upload(CommandEncoder encoder, MeshData data, DrawUsage usage) {
+    public void upload(CommandEncoder encoder, MeshData data, VertexFormat format, DrawUsage usage) {
+        Objects.requireNonNull(format);
         this.ensureOpen(); Objects.requireNonNull(usage);
         try (data) {
             var state = data.drawState();
             if (state.vertexCount() == 0 || state.indexCount() == 0) throw new IllegalArgumentException("Cannot upload an empty mesh");
             ByteBuffer vertices = data.vertexBuffer();
-            if (vertices.remaining() != Math.multiplyExact(state.vertexCount(), state.format().getVertexSize())) throw new IllegalArgumentException("Minecraft mesh vertex size mismatch");
             ByteBuffer indexBytes = data.indexBuffer();
             IndexType type = state.indexType();
             if (indexBytes == null) indexBytes = sequential(state);
@@ -141,7 +142,7 @@ public final class VertexArray implements NativeResource, AutoCloseable {
             try { newIndices = this.allocate(encoder, indexBytes, GpuBuffer.USAGE_INDEX, "/indices"); }
             catch (RuntimeException | Error failure) { newVertices.close(); throw failure; }
             this.retire(this.owned.put(0, newVertices)); this.retire(this.ownedIndices);
-            this.bindings.put(0, new VertexArrayBuilder.Binding(newVertices.slice(), state.format()));
+            this.bindings.put(0, new VertexArrayBuilder.Binding(newVertices.slice(), format));
             this.ownedIndices = newIndices; this.indices = newIndices.slice();
             this.vertexCount = state.vertexCount(); this.indexCount = state.indexCount(); this.indexType = type; this.topology = state.primitiveTopology();
             this.releaseRetired();

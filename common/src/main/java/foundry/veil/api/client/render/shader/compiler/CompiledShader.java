@@ -1,7 +1,7 @@
 package foundry.veil.api.client.render.shader.compiler;
 
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import foundry.veil.api.client.render.gpu.GpuPipeline;
 import net.minecraft.resources.Identifier;
 

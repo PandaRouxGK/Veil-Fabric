@@ -6,7 +6,7 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
@@ -119,7 +119,7 @@ public final class BlitPostStage extends FramebufferPostStage {
                 .withPrimitiveTopology(PrimitiveTopology.TRIANGLES).withCull(false)
                 .withBindGroupLayout(BindGroupLayout.builder().withUniform(this.block, UniformType.UNIFORM_BUFFER).build())
                 .withDepthStencilState(state.depth != null ? Optional.of(new DepthStencilState(state.comparison, state.writeDepth)) : Optional.empty());
-        for (GpuFormat format : state.colors) builder.withColorTargetState(new ColorTargetState(Optional.empty(), format, state.colorMask));
+        for (GpuFormat format : state.colors) builder.withColorTargetState(new ColorTargetState(Optional.empty(), state.colorMask));
         return builder.build();
     }
     /** Change values while retaining the shader's declared immutable std140 layout. */

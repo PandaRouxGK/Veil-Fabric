@@ -6,8 +6,10 @@ import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.*;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.textures.*;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import foundry.veil.api.client.render.dynamicbuffer.DynamicBufferType;
 import foundry.veil.api.client.render.gpu.GpuFramebuffer;
 import foundry.veil.api.client.render.gpu.GpuShaderProgram;
@@ -74,13 +76,14 @@ public final class NativeDynamicOit implements AutoCloseable {
         public RenderPassDescriptor extend(RenderPassDescriptor caller) {
             this.ensureOpen();
             if (this.generation.mask == 0) return caller;
-            validateAttachmentCount(caller.colorAttachments().size() + extraTargetCount(this.generation.mask));
-            for (var attachment : caller.colorAttachments()) if (attachment != null) this.validate(attachment.textureView());
-            if (caller.depthAttachment() != null) this.validate(caller.depthAttachment().textureView());
-            var colors = new ArrayList<>(caller.colorAttachments());
-            for (int index = 0; index < extraTargetCount(this.generation.mask); index++)
-                colors.add(new RenderPassDescriptor.Attachment<Optional<Vector4fc>>(this.generation.accum.color(index).view(), Optional.empty()));
-            return new RenderPassDescriptor(caller.label(), colors, caller.depthAttachment(), caller.renderArea());
+            var extras = new ArrayList<GpuTextureView>();
+            for (int index = 0; index < extraTargetCount(this.generation.mask); index++) {
+                GpuTextureView view = this.generation.accum.color(index).view();
+                this.validate(view);
+                extras.add(view);
+            }
+            for (var attachment : caller.attachments()) this.validate(attachment.textureView());
+            return GpuFramebuffer.extend(caller, "Native OIT extended pass", extras);
         }
         /** Appends additive float targets to a genuine native ACCUMULATE pipeline, retaining all original immutable state. */
         public RenderPipeline pipeline(RenderPipeline original) {
@@ -93,7 +96,7 @@ public final class NativeDynamicOit implements AutoCloseable {
             Optional<BlendFunction> nativeBlend = colors.stream().filter(Objects::nonNull).findFirst().orElseThrow().blendFunction();
             if (nativeBlend.isEmpty()) throw new IllegalArgumentException("Native OIT accumulation must use additive blending");
             for (int index = 0; index < extraTargetCount(this.generation.mask); index++)
-                colors.add(new ColorTargetState(nativeBlend, GpuFormat.RGBA16_FLOAT, ColorTargetState.WRITE_ALL));
+                colors.add(new ColorTargetState(nativeBlend, ColorTargetState.WRITE_ALL));
             var snippet = new RenderPipeline.Snippet(original.getShaders(), Optional.of(original.getShaderDefines()), Optional.of(original.getBindGroupLayouts()),
                     colors.toArray(ColorTargetState[]::new), colors.size(), Optional.ofNullable(original.getDepthStencilState()),
                     Optional.of(original.getPolygonMode()), Optional.of(original.isCull()), original.getVertexFormatBindings().toArray(VertexFormat[]::new),
@@ -133,7 +136,9 @@ public final class NativeDynamicOit implements AutoCloseable {
                 program.setTexture("PropertyWeights", this.producedWeights(index / 4), this.generation.sampler);
                 program.setTexture("VanillaAccum", vanillaAccum, this.generation.sampler);
                 for (int coefficient = 0; coefficient < coefficients.length; coefficient++) program.setTexture("Coeff" + coefficient, coefficients[coefficient], this.generation.sampler);
-                try (var pass = encoder.createRenderPass(() -> "Resolve native OIT property", destinations.get(index), Optional.empty())) {
+                try (var pass = encoder.createRenderPass(() -> "Resolve native OIT property",
+                    com.mojang.renderpearl.api.pipeline.RenderPassLayout.simple("Native OIT resolve", destinations.get(index).texture().getFormat(), 1),
+                    destinations.get(index), Optional.empty())) {
                     program.bind(pass); pass.draw(3, 1, 0, 0);
                 }
             }
@@ -148,7 +153,7 @@ public final class NativeDynamicOit implements AutoCloseable {
         @Override public void close() { if (!this.closed) { this.closed = true; this.generation.release(); } }
     }
     private void validateAttachmentCount(int count) {
-        int limit = Math.min(ColorTargetState.MAX_COLOR_TARGETS, this.device.getDeviceInfo().limits().maxColorAttachments());
+        int limit = ColorTargetState.MAX_COLOR_TARGETS;
         if (count > limit) throw new IllegalArgumentException("Native OIT dynamic payloads/weights need " + count + " color attachments, device supports " + limit);
     }
     private final class Generation {
@@ -197,9 +202,9 @@ public final class NativeDynamicOit implements AutoCloseable {
         RenderPipeline pipeline = RenderPipeline.builder().withLocation(Identifier.parse("veil:pipeline/dynamic_oit_" + format.name().toLowerCase(Locale.ROOT) + "_" + channel))
                 .withVertexShader(Identifier.parse("veil:core/dynamic_oit_composite")).withFragmentShader(Identifier.parse("veil:core/dynamic_oit_composite"))
                 .withPrimitiveTopology(PrimitiveTopology.TRIANGLES).withCull(false).withDepthStencilState(Optional.empty())
-                .withBindGroupLayout(bindings.build()).withShaderDefine("OIT").withShaderDefine("OIT_COEFF_COUNT", LevelRenderer.OIT_COEFFICIENT_COUNT)
-                .withShaderDefine("OIT_WAVELET_RANK", LevelRenderer.OIT_WAVELET_RANK).withShaderDefine("VEIL_OIT_WEIGHT_CHANNEL", channel)
-                .withColorTargetState(new ColorTargetState(Optional.empty(), format, ColorTargetState.WRITE_ALL)).build();
+                .withBindGroupLayout(bindings.build()).withShaderDefine("OIT").withShaderDefine("OIT_COEFF_COUNT", LevelRenderer.OIT_TRANSMITTANCE_TARGET_COUNT)
+                .withShaderDefine("VEIL_OIT_WEIGHT_CHANNEL", channel)
+                .withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_ALL)).build();
         try (var source = new GpuShaderSource(this.resources)) { return new GpuShaderProgram(this.device, pipeline, source, Runnable::run); }
     }
 }

@@ -3,7 +3,7 @@ package foundry.veil.api.quasar.particle;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.serialization.Codec;
 import foundry.veil.api.client.render.VeilRenderSystem;
 import foundry.veil.api.client.render.rendertype.VeilRenderType;
@@ -67,7 +67,7 @@ public abstract class RenderStyle implements NativeResource {
         try(var storage=new ByteBufferBuilder(1024)) {
             this.meshStorage=storage;
             var encoder=RenderSystem.getDevice().createCommandEncoder();
-            this.vertexArray.upload(encoder,this.createMesh(),VertexArray.DrawUsage.STATIC);encoder.submit();
+            this.vertexArray.upload(encoder,this.createMesh(),VeilVertexFormat.QUASAR_PARTICLE,VertexArray.DrawUsage.STATIC);encoder.submit();
         } catch(RuntimeException|Error failure){this.vertexArray.close();this.vertexArray=null;throw failure;}
         finally{this.meshStorage=null;}
     }

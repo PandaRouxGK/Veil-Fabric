@@ -3,7 +3,7 @@ package foundry.veil.api.compat;
 import foundry.veil.Veil;
 import foundry.veil.ext.iris.IrisRenderTargetExtension;
 import com.mojang.renderpearl.backend.opengl.GlProgram;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 

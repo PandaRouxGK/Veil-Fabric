@@ -5,6 +5,8 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.*;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import foundry.veil.api.client.render.shader.NativePipelineBridge;
 import foundry.veil.api.client.render.shader.ShaderPreDefinitions;
@@ -57,7 +59,7 @@ public final class NativeShaderInjectionService implements AutoCloseable {
         this.ensureOpen(); Objects.requireNonNull(original); Objects.requireNonNull(originalSource); Objects.requireNonNull(resources);
         var snapshot = this.injections.snapshot(); Identifier replacement = null;
         for (var shader : original.getShaders().entrySet()) {
-            Identifier selected = snapshot.getReplacement(shader.getKey().idConverter().idToFile(shader.getValue()));
+            Identifier selected = snapshot.getReplacement(foundry.veil.api.client.render.shader.NativePipelineBridge.shaderFile(shader.getValue(), shader.getKey()));
             if (selected == null) selected = snapshot.getReplacement(shader.getValue());
             if (selected == null) continue;
             if (replacement != null && !replacement.equals(selected)) throw new IllegalArgumentException("Native shader stages request conflicting replacement programs: " + original.getLocation());
@@ -286,7 +288,7 @@ public final class NativeShaderInjectionService implements AutoCloseable {
         var snippet = new RenderPipeline.Snippet(shaders, Optional.of(new ShaderDefines(values, flags)), Optional.of(original.getBindGroupLayouts()),
                 original.getColorTargetStates().toArray(ColorTargetState[]::new), original.getColorTargetStates().size(),
                 Optional.ofNullable(original.getDepthStencilState()), Optional.of(original.getPolygonMode()), Optional.of(original.isCull()),
-                original.getVertexFormatBindings().toArray(com.mojang.renderpearl.api.vertex.VertexFormat[]::new), Optional.of(original.getPrimitiveTopology()), original.pushConstantSize());
+                original.getVertexFormatBindings().toArray(com.mojang.blaze3d.vertex.VertexFormat[]::new), Optional.of(original.getPrimitiveTopology()), original.pushConstantSize());
         var builder = RenderPipeline.builder(snippet).withLocation(original.getLocation()); if (extraCount != 0) builder.withBindGroupLayout(extra.build());
         return builder.build();
     }
@@ -303,7 +305,7 @@ public final class NativeShaderInjectionService implements AutoCloseable {
     }
     private static String readReplacement(ResourceProvider resources, Identifier id, ShaderType stage) {
         Identifier file = Identifier.fromNamespaceAndPath(id.getNamespace(), "pinwheel/shaders/program/" + id.getPath() + (stage == ShaderType.VERTEX ? ".vsh" : ".fsh"));
-        if (resources.getResource(file).isEmpty()) file = stage.idConverter().idToFile(id);
+        if (resources.getResource(file).isEmpty()) file = foundry.veil.api.client.render.shader.NativePipelineBridge.shaderFile(id, stage);
         try { return resources.getResourceOrThrow(file).readAllAsString(); }
         catch (IOException failure) { throw new UncheckedIOException("Cannot load native replacement source: " + file, failure); }
     }

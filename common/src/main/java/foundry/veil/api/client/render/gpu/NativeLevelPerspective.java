@@ -119,7 +119,7 @@ public final class NativeLevelPerspective implements AutoCloseable {
             try (var view = NativeShaderViews.beginWorld(this.state.levelRenderState.cameraRenderState);
                  var dynamic = NativeDynamicBuffers.beginIndependentWorld(target.color(0).view(), target.depth().view())) {
                 var camera = this.state.levelRenderState.cameraRenderState;
-                this.renderer.render(this.resources, false, camera, fogBuffer, camera.fogData.color, true, false);
+                this.renderer.render(this.resources, false, camera, fogBuffer, true);
                 this.renderer.blitEntityOutline();
                 complete.run();
                 RenderSystem.getDevice().createCommandEncoder().submit();
@@ -146,7 +146,7 @@ public final class NativeLevelPerspective implements AutoCloseable {
         output.gameTime = level.getGameTime(); output.worldPartialTicks = partial;
         this.camera.extractRenderState(output.cameraRenderState, delta);
         output.cameraRenderState.fogData = this.fog.setupFog(this.camera, (int) java.lang.Math.ceil(distance), delta,
-                this.client.gameRenderer.bossOverlayWorldDarkening(partial), level);
+                this.client.gameRenderer.bossOverlayWorldDarkening(partial), level, false);
         output.shouldResetSkyRenderer = this.renderer.skyRenderer() == null; output.shouldResetChunkLayerSampler = true;
         output.shouldUseMultiDrawIndirectForTerrain = this.client.multiDrawIndirect;
         var frustum = this.camera.getCullFrustum();

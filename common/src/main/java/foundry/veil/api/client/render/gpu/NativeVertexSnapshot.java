@@ -2,7 +2,7 @@ package foundry.veil.api.client.render.gpu;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import java.util.ArrayList;
 import java.util.List;

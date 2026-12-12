@@ -3,12 +3,12 @@ package foundry.veil.api.resource;
 import com.mojang.serialization.Lifecycle;
 import foundry.veil.mixin.registry.accessor.RegistryDataAccessor;
 import net.minecraft.util.Util;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.RegistryDataLoader;
 import net.minecraft.resources.RegistryLoadTask;
 import net.minecraft.resources.ResourceManagerRegistryLoadTask;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -50,7 +50,7 @@ public class VeilDynamicRegistry {
         List<RegistryLoadTask<?>> loaders = registries.stream()
                 .<RegistryLoadTask<?>>map(data -> new ResourceManagerRegistryLoadTask<>(data, Lifecycle.stable(), errors, resourceManager))
                 .toList();
-        RegistryOps.RegistryInfoLookup ctx = RegistryDataAccessor.veil$createContext(List.of(), loaders);
+        HolderGetter.Provider ctx = RegistryDataAccessor.veil$createContext(List.of(), loaders);
         Executor scoped = task -> executor.execute(() -> {
             boolean previous = LOADING.get(); LOADING.set(true);
             try { task.run(); } finally { LOADING.set(previous); }

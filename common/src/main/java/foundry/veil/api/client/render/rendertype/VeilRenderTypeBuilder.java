@@ -2,11 +2,13 @@ package foundry.veil.api.client.render.rendertype;
 
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.*;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import foundry.veil.api.client.render.rendertype.layer.ColorLogicLayer;
 import foundry.veil.api.client.render.rendertype.layer.CullLayer;
 import foundry.veil.api.client.render.rendertype.layer.LayeringLayer;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.LayeringTransform;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -64,7 +66,7 @@ public final class VeilRenderTypeBuilder {
     public static VeilRenderTypeBuilder from(RenderSetup setup) {
         final var builder = new VeilRenderTypeBuilder();
         final var access = (RenderSetupAccessor) (Object) setup;
-        final var pipeline = access.veil$getPipeline();
+        final var pipeline = access.veil$getPipelineProvider().apply(null);
         builder.sourceSetup = setup;
         builder.vanillaShader = pipeline.getShaders().get(ShaderType.VERTEX);
         builder.cull = pipeline.isCull() ? CullLayer.CullFace.BACK : CullLayer.CullFace.NONE;
@@ -124,7 +126,7 @@ public final class VeilRenderTypeBuilder {
                 .withCull(state.cull() == CullLayer.CullFace.BACK);
         formats.forEach(builder::withVertexBinding);
         final Set<String> bindings = new HashSet<>();
-        final var source = state.sourceSetup() == null ? null : ((RenderSetupAccessor) (Object) state.sourceSetup()).veil$getPipeline();
+        final var source = state.sourceSetup() == null ? null : ((RenderSetupAccessor) (Object) state.sourceSetup()).veil$getPipelineProvider().apply(null);
         if (source != null && !state.overrides().contains("shader")) {
             bindings.addAll(copyShader(builder, source));
             for (int index = 1; index < source.getVertexFormatBindings().size(); index++) builder.withVertexBinding(index, source.getVertexFormatBinding(index));
@@ -153,7 +155,7 @@ public final class VeilRenderTypeBuilder {
             final var original = source != null && source.getColorTargetStates().size() > index ? source.getColorTargetStates().get(index) : null;
             builder.withColorTargetState(index, new ColorTargetState(
                     original != null && !state.overrides().contains("blend") && state.colorLogic() == null ? original.blendFunction() : blend,
-                    color, original != null && !state.overrides().contains("writeMask") && !noDraw && state.colorLogic() == null ? original.writeMask() : mask));
+                    original != null && !state.overrides().contains("writeMask") && !noDraw && state.colorLogic() == null ? original.writeMask() : mask));
         }
         final var originalDepth = source == null ? null : source.getDepthStencilState();
         final float biasScale = state.layering() == LayeringLayer.LayeringState.POLYGON_OFFSET ? 1 : 0;
@@ -206,7 +208,7 @@ public final class VeilRenderTypeBuilder {
         return BindGroupLayout.flattenUniforms(pipeline.getBindGroupLayouts()).stream().map(uniform -> uniform.name()).collect(java.util.stream.Collectors.toSet());
     }
     public static RenderSetup setup(RenderPipeline pipeline, State state, boolean affectsCrumbling, boolean sort, boolean outline) {
-        final var builder = RenderSetup.builder(pipeline).setTextureTransform(state.texturing());
+        final var builder = RenderSetup.nonOitBuilder(pipeline).setTextureTransform(state.texturing());
         final var source = state.sourceSetup() == null ? null : (RenderSetupAccessor) (Object) state.sourceSetup();
         if (source != null && !state.overrides().contains("textures")) source.veil$getTextures().forEach((name, binding) -> {
             final var texture = (TextureBindingAccessor) binding;
@@ -228,8 +230,7 @@ public final class VeilRenderTypeBuilder {
             else builder.setOutline(source.veil$getOutlineProperty(), source.veil$getOutlineTextureName());
             if (source.veil$forceSolidModelPhase()) builder.withForcedSolidModelPhase();
             if (!state.overrides().contains("layering")) builder.setLayeringTransform(source.veil$getLayeringTransform());
-            if (state.overrides().stream().noneMatch(Set.of("shader", "blend", "depth", "cull", "writeMask", "layering", "output")::contains)
-                    && source.veil$getOitPipelineSet() != null) builder.setOitPipelines(source.veil$getOitPipelineSet());
+            // 26.4 keeps OIT variants in the render setup's pipeline provider, so a copied setup carries them.
         } else if (outline) builder.setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE);
         if ((source == null || state.overrides().contains("layering")) && state.layering() == LayeringLayer.LayeringState.VIEW_OFFSET)
             builder.setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING);

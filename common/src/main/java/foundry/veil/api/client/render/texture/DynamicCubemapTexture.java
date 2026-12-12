@@ -22,7 +22,8 @@ public class DynamicCubemapTexture extends CubemapTexture {
         } catch(RuntimeException|Error failure){replacements.forEach(NativeImage::close);throw failure;}
     }
     private void replace(List<NativeImage> replacements) {
-        apply(new TextureContents(NativeTextureImages.stack(replacements),null));
+        final var contents=new TextureContents(NativeTextureImages.stack(replacements),null);
+        try {this.upload(contents);} finally {contents.close();}
         final var previous=faces;faces=List.copyOf(replacements);previous.forEach(NativeImage::close);
     }
     public synchronized void upload(NativeImage image) {
@@ -37,17 +38,18 @@ public class DynamicCubemapTexture extends CubemapTexture {
         validate(image.getWidth(),image.getHeight());
         if(faces.isEmpty())init(image.getWidth(),image.getHeight());
         if(image.getWidth()!=faces.getFirst().getWidth())throw new IllegalArgumentException("Call init to resize all cubemap faces together");
+        final var handle=this.current();if(handle==null)throw new IllegalStateException("Dynamic cubemap has no loaded native storage");
         final var replacement=NativeTextureImages.copy(image);
         try {
             final var encoder=RenderSystem.getDevice().createCommandEncoder();
             final var staging=encoder.transientMemory().uploadStaging(replacement.getPixelBytes(),1,16);
-            encoder.copyBufferToTexture(staging,0,0,image.getWidth(),image.getHeight(),getTexture(),0,0,image.getWidth(),image.getHeight(),0,face);encoder.submit();
+            encoder.copyBufferToTexture(staging,0,0,image.getWidth(),image.getHeight(),handle.texture(),0,0,image.getWidth(),image.getHeight(),0,face);encoder.submit();
         } catch(RuntimeException|Error failure){replacement.close();throw failure;}
         final var updated=new ArrayList<>(faces);final var previous=updated.set(face,replacement);faces=List.copyOf(updated);previous.close();
     }
-    @Override public synchronized TextureContents loadContents(ResourceManager resources)throws IOException {
+    @Override public synchronized TextureContents prepareState(ResourceManager resources,Identifier id)throws IOException {
         if(faces.isEmpty())throw new IOException("Dynamic cubemap must be initialized before reload");
         return new TextureContents(NativeTextureImages.stack(faces),null);
     }
-    @Override public synchronized void close(){faces.forEach(NativeImage::close);faces=List.of();super.close();}
+    public synchronized void close(){faces.forEach(NativeImage::close);faces=List.of();}
 }

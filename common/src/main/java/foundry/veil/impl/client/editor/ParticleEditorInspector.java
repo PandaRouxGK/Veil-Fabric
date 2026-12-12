@@ -145,7 +145,7 @@ public class ParticleEditorInspector extends SingleWindowInspector {
             emitter.trim(999);
             emitter.forceRemove();
             this.emitters.remove(this.selectedEmitter);
-            this.selectedEmitter = Mth.clamp(this.selectedEmitter - 1, 0, this.emitters.size());
+            this.selectedEmitter = Math.clamp(this.selectedEmitter - 1, 0, this.emitters.size());
 
         }
         ImGui.endDisabled();

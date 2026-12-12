@@ -2,7 +2,7 @@ package foundry.veil.impl.client.render.shader.debug;
 
 import com.mojang.blaze3d.pipeline.PipelineCache;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import foundry.veil.mixin.debug.accessor.DebugPipelineCacheAccessor;
 import foundry.veil.api.client.render.shader.NativePipelineBridge;
 import java.lang.ref.WeakReference;

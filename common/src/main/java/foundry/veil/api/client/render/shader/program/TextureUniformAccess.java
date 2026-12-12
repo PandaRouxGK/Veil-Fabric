@@ -5,7 +5,7 @@ import foundry.veil.api.client.render.framebuffer.FramebufferDefinition;
 import foundry.veil.api.client.render.gpu.GpuFramebuffer;
 import foundry.veil.api.client.render.texture.TextureFilter;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -17,7 +17,7 @@ public interface TextureUniformAccess {
     void removeTexture(String name);
     void clearTextureBindings();
     default void setTexture(String name, Identifier location) { this.setTexture(name, Minecraft.getInstance().getTextureManager().getTexture(location)); }
-    default void setTexture(String name, AbstractTexture texture) { this.setTexture(name, texture.getTextureView(), texture.getSampler()); }
+    default void setTexture(String name, TextureHandle texture) { this.setTexture(name, texture.textureView(), texture.sampler()); }
     default void setFramebufferSamplers(GpuFramebuffer framebuffer) { this.setFramebufferSamplers(framebuffer, null); }
     default void setFramebufferSamplers(GpuFramebuffer framebuffer, @Nullable FramebufferDefinition definition) {
         for (int index = 0; index < framebuffer.colorCount(); index++) {

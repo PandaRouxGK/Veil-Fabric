@@ -5,7 +5,7 @@ import foundry.veil.api.flare.data.model.FlareBakedQuad;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import org.lwjgl.system.NativeResource;
 
 import java.util.Collection;

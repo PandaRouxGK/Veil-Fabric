@@ -2,7 +2,7 @@ package foundry.veil.api.client.render.gpu;
 
 import com.mojang.blaze3d.pipeline.PipelineCache;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.systems.ScissorState;
+import com.mojang.renderpearl.util.ScissorState;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -53,7 +53,7 @@ public final class NativeFeatureScene implements AutoCloseable {
         try {
             dispatcher = new FeatureRenderDispatcher(this.buffers, client.getModelManager(), client.getAtlasManager(), client.font, this.detachedState);
             shaders = new GpuShaderSource(resources);
-            cache = new PipelineCache(RenderSystem.getDevice(), shaders);
+            cache = new PipelineCache(new com.mojang.blaze3d.pipeline.PipelineBuilder(RenderSystem.getDevice()), shaders);
             this.projection = new ProjectionMatrixBuffer("Veil extracted feature scene projection");
         } catch (RuntimeException | Error failure) {
             if (cache != null) cache.close();
@@ -152,7 +152,6 @@ public final class NativeFeatureScene implements AutoCloseable {
         final GpuBufferSlice fog = RenderSystem.getShaderFog();
         final GpuBufferSlice lights = RenderSystem.getShaderLights();
         final GpuBuffer globals = RenderSystem.getGlobalSettingsUniform();
-        final ScissorState scissor = new ScissorState(RenderSystem.getScissorStateForRenderTypeDraws());
         final PipelineCache previousCache;
         Scope(PipelineCache cache, GpuBufferSlice projection, com.mojang.blaze3d.ProjectionType projectionType, Matrix4f view, Inputs inputs) {
             this.inputs = inputs;
@@ -160,14 +159,13 @@ public final class NativeFeatureScene implements AutoCloseable {
             RenderSystem.getModelViewStack().pushMatrix().set(view);
             RenderSystem.setProjectionMatrix(projection, projectionType);
             RenderSystem.setShaderFog(inputs.fog()); RenderSystem.setShaderLights(inputs.lights()); RenderSystem.setGlobalSettingsUniform(inputs.globals());
-            RenderSystem.disableScissorForRenderTypeDraws();
+            // 26.4 scissor state is per render pass, so a scene does not save or restore it.
             CURRENT.set(this);
         }
         @Override public void close() {
             RenderSystem.getModelViewStack().popMatrix();
             RenderSystem.setProjectionMatrix(this.projection, this.projectionType);
             RenderSystem.setShaderFog(this.fog); RenderSystem.setShaderLights(this.lights); RenderSystem.setGlobalSettingsUniform(this.globals);
-            RenderSystem.getScissorStateForRenderTypeDraws().setFrom(this.scissor);
             RenderSystem.setCurrentPipelineCache(this.previousCache);
             if (this.previous == null) CURRENT.remove(); else CURRENT.set(this.previous);
         }

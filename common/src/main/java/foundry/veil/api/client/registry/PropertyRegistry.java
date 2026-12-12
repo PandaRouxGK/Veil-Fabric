@@ -8,7 +8,7 @@ import foundry.veil.platform.registry.RegistrationProvider;
 import io.github.ocelot.glslprocessor.api.grammar.GlslTypeSpecifier;
 import foundry.veil.api.client.property.Property;
 import foundry.veil.api.util.CodecUtil;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import org.jetbrains.annotations.ApiStatus;
@@ -33,7 +33,7 @@ public final class PropertyRegistry {
     public static final Supplier<PropertyType<Vector4f, Vec4Property>> VEC4 = register("vec4", Property.createCodec(Vec4Property::new, CodecUtil.VECTOR4F_CODEC), GlslTypeSpecifier.BuiltinType.VEC4);
     public static final Supplier<PropertyType<Matrix3f, Mat3Property>> MAT3 = register("mat3", Property.createCodec(Mat3Property::new, CodecUtil.MATRIX3F_CODEC), GlslTypeSpecifier.BuiltinType.MAT3);
     public static final Supplier<PropertyType<Matrix4f, Mat4Property>> MAT4 = register("mat4", Property.createCodec(Mat4Property::new, CodecUtil.MATRIX4F_CODEC), GlslTypeSpecifier.BuiltinType.MAT4);
-    public static final Supplier<PropertyType<AbstractTexture, Sampler2DProperty>> SAMPLER2D = register("sampler2d", Sampler2DProperty.CODEC, GlslTypeSpecifier.BuiltinType.SAMPLER2D);
+    public static final Supplier<PropertyType<TextureHandle, Sampler2DProperty>> SAMPLER2D = register("sampler2d", Sampler2DProperty.CODEC, GlslTypeSpecifier.BuiltinType.SAMPLER2D);
 
     private static <T, M extends Property<T>> Supplier<PropertyType<T, M>> register(String name, MapCodec<M> codec, GlslTypeSpecifier.BuiltinType glType) {
         return PROVIDER.register(name, () -> new PropertyType<>(codec, glType));

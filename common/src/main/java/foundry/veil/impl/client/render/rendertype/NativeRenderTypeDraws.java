@@ -1,12 +1,12 @@
 package foundry.veil.impl.client.render.rendertype;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.systems.ScissorState;
+import com.mojang.renderpearl.util.ScissorState;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import foundry.veil.api.client.render.framebuffer.FramebufferManager;
 import foundry.veil.api.client.render.framebuffer.VeilFramebuffers;
 import foundry.veil.api.client.render.gpu.GpuFramebuffer;
@@ -113,8 +113,8 @@ public final class NativeRenderTypeDraws {
             for (Piece piece : pieces) {
                 if (piece.type == null) throw new IllegalStateException("Native render type has no captured transform owner");
                 var transform = ((RenderTypeAccessor) (Object) piece.type).veil$writeDynamicTransforms(new Matrix4f(modelView));
-                var transformed = new PreparedRenderType(piece.prepared.name(), piece.prepared.pipeline(), null, transform,
-                        piece.prepared.scissorState(), piece.prepared.textures());
+                var transformed = new PreparedRenderType(piece.prepared.name(), piece.prepared.pipelineProvider(), transform,
+                        piece.prepared.textures());
                 VertexArray.Draw lease = mesh.retain();
                 try { enqueue(new Piece(piece.type, transformed, piece.definition), lease.stagedGeometry(piece.type), lease, material); }
                 catch (RuntimeException | Error failure) { lease.close(); throw failure; }
@@ -145,7 +145,7 @@ public final class NativeRenderTypeDraws {
         if (target == null) throw new IllegalStateException("Unknown render-type framebuffer: " + state.output());
         GpuShaderProgram.Lease lease = null;
         try {
-            final var pipeline = piece.definition == null ? piece.prepared.pipeline() : piece.definition.pipeline(target);
+            final var pipeline = piece.definition == null ? piece.prepared.pipelineProvider().apply(null) : piece.definition.pipeline(target);
             var external = standardUniforms(piece.prepared);
             GpuShaderProgram program = null;
             Map<String, GpuUniformBuffer.Snapshot> uniforms = Map.of();
@@ -176,7 +176,7 @@ public final class NativeRenderTypeDraws {
             }
             if (program == null && material != null) material.accept(null);
             queue().add(new Pending(piece.prepared, geometry, target, borrowed, pipeline, program,
-                    Map.copyOf(external), uniforms, blocks, textures, new ScissorState(piece.prepared.scissorState()), lease,output,geometryLease));
+                    Map.copyOf(external), uniforms, blocks, textures, new ScissorState(), lease,output,geometryLease));
         } catch (RuntimeException | Error exception) {
             if (lease != null) lease.close();
             if (borrowed) target.close();
@@ -216,7 +216,7 @@ public final class NativeRenderTypeDraws {
                 try (var pass = draw.target.beginPass(encoder)) {
                     if (draw.program != null) draw.program.bind(pass, bindings, draw.textures);
                     else {
-                        pass.setPipeline(RenderSystem.getCompiledPipeline(draw.pipeline));
+                        pass.setPipeline(RenderSystem.getCompiledPipeline(draw.pipeline, pass.activeSubpass()));
                         bindings.forEach(pass::setUniform);
                         for (var texture : draw.prepared.textures()) pass.setUniform(texture.name(), texture.textureView(), texture.sampler());
                     }
@@ -314,7 +314,7 @@ public final class NativeRenderTypeDraws {
             this.shaderOwner = null; this.variants.clear();
         }
     }
-    private record VertexDescription(com.mojang.renderpearl.api.vertex.VertexFormat format, com.mojang.renderpearl.api.pipeline.PrimitiveTopology topology) {}
+    private record VertexDescription(com.mojang.blaze3d.vertex.VertexFormat format, com.mojang.renderpearl.api.pipeline.PrimitiveTopology topology) {}
     private record Layout(List<GpuFormat> colors, @Nullable GpuFormat depth) {}
     private record Pending(PreparedRenderType prepared, StagedVertexBuffer.ExecuteInfo geometry, GpuFramebuffer target,
                            boolean borrowed, RenderPipeline pipeline, @Nullable GpuShaderProgram program,

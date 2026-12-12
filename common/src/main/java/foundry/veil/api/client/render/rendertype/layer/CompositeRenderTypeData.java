@@ -1,6 +1,6 @@
 package foundry.veil.api.client.render.rendertype.layer;
 
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.serialization.Codec;
 import com.mojang.datafixers.util.Either;

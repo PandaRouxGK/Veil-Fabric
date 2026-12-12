@@ -8,9 +8,13 @@ import foundry.veil.impl.client.render.shader.injection.NativeShaderInjectionSer
 import foundry.veil.impl.client.render.shader.injection.NativeShaderInjectionFrames;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.*;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
+import com.mojang.blaze3d.pipeline.PipelineBuilder;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import foundry.veil.api.client.render.shader.processor.ShaderPreProcessor;
 import foundry.veil.api.event.VeilAddShaderPreProcessorsEvent;
 import foundry.veil.impl.client.render.shader.debug.NativePipelineRegistry;
@@ -145,8 +149,27 @@ public final class NativePipelineBridge {
         });
         return Map.copyOf(raw);
     }
-    @FunctionalInterface public interface Compiler { CompletableFuture<CompiledRenderPipeline.Pending> compile(RenderPipeline pipeline, ShaderSource source, Executor workers); }
-    public static CompletableFuture<CompiledRenderPipeline.Pending> compile(GpuDevice device, RenderPipeline original, ShaderSource source, Executor workers, Compiler compiler) {
+    @FunctionalInterface public interface Compiler { CompletableFuture<CompiledRenderPipeline.Pending> compile(RenderPipeline pipeline, RenderPassLayout.Subpass subpass, ShaderSource source, Executor workers); }
+    /** 26.4 also compiles synchronously from {@code PipelineCache}, so the same injection runs without an executor. */
+    @FunctionalInterface public interface SyncCompiler { CompiledRenderPipeline.Pending compile(RenderPipeline pipeline, RenderPassLayout.Subpass subpass, ShaderSource source); }
+    public static CompiledRenderPipeline.Pending compileSync(GpuDevice device, RenderPipeline original, RenderPassLayout.Subpass subpass,
+                                                            ShaderSource source, SyncCompiler compiler) {
+        return compile(device, original, subpass, source, Runnable::run,
+                (pipeline, target, inputs, workers) -> CompletableFuture.completedFuture(compiler.compile(pipeline, target, inputs))).join();
+    }
+    /** 26.4 shader ids carry no stage suffix; the real file id is the path plus the stage extension. */
+    public static Identifier shaderFile(Identifier id, ShaderType stage) {
+        return Identifier.fromNamespaceAndPath(id.getNamespace(), id.getPath() + stage.getExtension());
+    }
+
+    /** Standalone layout used when no caller pass layout is known: RGBA8 color targets plus optional D32 depth. */
+    public static RenderPassLayout.Subpass subpassFor(RenderPipeline definition) {
+        int colors = Math.max(1, definition.getColorTargetStates().size());
+        return definition.getDepthStencilState() != null
+                ? RenderPassLayout.simple("Veil native pipeline", GpuFormat.RGBA8_UNORM, colors, GpuFormat.D32_FLOAT).subpass(0)
+                : RenderPassLayout.simple("Veil native pipeline", GpuFormat.RGBA8_UNORM, colors).subpass(0);
+    }
+    public static CompletableFuture<CompiledRenderPipeline.Pending> compile(GpuDevice device, RenderPipeline original, RenderPassLayout.Subpass subpass, ShaderSource source, Executor workers, Compiler compiler) {
         List<Extension> extensions; ResourceProvider provider; ShaderPreDefinitions preDefinitions;
         NativeShaderInjectionService injections; List<VeilAddShaderPreProcessorsEvent> globals;
         synchronized (NativePipelineBridge.class) {
@@ -164,7 +187,7 @@ public final class NativePipelineBridge {
         if (selected.isEmpty() && globals.isEmpty() && plan == null && NativeShaderBlocks.layoutNames().isEmpty()
                 && !NativeShaderDefaults.isAvailable()) {
             SourceInfo input = new SourceInfo(original, original, sourceDefinition, raw, provider, preDefinitions, selected, sourceTemplate, null);
-            return compiler.compile(original, source, workers).thenApply(pending -> () -> {
+            return compiler.compile(original, subpass, source, workers).thenApply(pending -> () -> {
                 CompiledRenderPipeline pipeline = pending.finishCompile();
                 if (pipeline != null) synchronized (NativePipelineBridge.class) { INPUTS.put(pipeline, input); }
                 return pipeline;
@@ -199,7 +222,7 @@ public final class NativePipelineBridge {
         DetachedSource detached = new DetachedSource(input, processor);
         RenderPipeline actual = generatedBindings(modified, processor);
         CompletableFuture<CompiledRenderPipeline.Pending> compilation;
-        try { compilation = compiler.compile(actual, detached, workers); }
+        try { compilation = compiler.compile(actual, subpass, detached, workers); }
         catch (RuntimeException | Error failure) { detached.close(); throw failure; }
         return compilation.whenComplete((pending, failure) -> { if (failure != null) detached.close(); }).thenApply(pending -> () -> {
             try {
@@ -241,6 +264,7 @@ public final class NativePipelineBridge {
         registrars.addAll(extraProcessors);
         var processor = input.template == null ? NativeShaderProcessor.forMinecraft(device, input.resources, input.definitions, input.sourceDefinition, buffers, registrars)
                 : input.template.forVariant(input.sourceDefinition, buffers, registrars);
+        RenderPassLayout.Subpass subpass = subpassFor(variant);
         var detached = new DetachedSource(input, processor);
         RenderPipeline actual;
         try {
@@ -253,7 +277,7 @@ public final class NativePipelineBridge {
         }
         catch (RuntimeException | Error failure) { detached.close(); throw failure; }
         CompletableFuture<CompiledRenderPipeline.Pending> compilation;
-        try { compilation = device.compilePipeline(actual, detached, workers); }
+        try { compilation = new PipelineBuilder(device).compilePipeline(actual, subpass, detached, workers); }
         catch (RuntimeException | Error failure) { detached.close(); throw failure; }
         return compilation.whenComplete((pending, failure) -> { if (failure != null) detached.close(); }).thenApply(pending -> () -> {
             try {

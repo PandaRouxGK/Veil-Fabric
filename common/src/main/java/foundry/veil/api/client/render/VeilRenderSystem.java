@@ -28,7 +28,7 @@ import foundry.veil.impl.client.render.profiler.VeilRenderProfilerImpl;
 import foundry.veil.impl.client.render.wrapper.VanillaAdvancedFboWrapper;
 import foundry.veil.platform.VeilEventPlatform;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.ReloadableTexture;
+import foundry.veil.api.client.render.texture.NativeLayeredTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ReloadableResourceManager;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -55,7 +55,7 @@ public final class VeilRenderSystem {
     private static boolean bootstrapped;
 
     public static DeviceInfo deviceInfo(){return RenderSystem.getDevice().getDeviceInfo();}
-    public static int maxColorAttachments(){return deviceInfo().limits().maxColorAttachments();}
+    public static int maxColorAttachments(){return com.mojang.renderpearl.api.pipeline.ColorTargetState.MAX_COLOR_TARGETS;}
     public static int maxFramebufferWidth(){return deviceInfo().limits().maxTextureSize();}
     public static int maxFramebufferHeight(){return deviceInfo().limits().maxTextureSize();}
     public static float maxTextureAnisotropy(){return deviceInfo().limits().maxAnisotropy();}
@@ -74,14 +74,14 @@ public final class VeilRenderSystem {
         return vendor.contains("intel")?GpuVendor.INTEL:vendor.contains("nvidia")?GpuVendor.NVIDIA:
                 vendor.contains("amd")||vendor.contains("ati")?GpuVendor.AMD:vendor.contains("apple")?GpuVendor.APPLE:GpuVendor.OTHER;
     }
-    public static <T extends ReloadableTexture & VeilPreloadedTexture> CompletableFuture<?> registerPreloadedTexture(Identifier path,T texture){
+    public static <T extends NativeLayeredTexture & VeilPreloadedTexture> CompletableFuture<?> registerPreloadedTexture(Identifier path,T texture){
         return registerPreloadedTexture(path,texture,net.minecraft.util.Util.backgroundExecutor());
     }
-    public static <T extends ReloadableTexture & VeilPreloadedTexture> CompletableFuture<?> registerPreloadedTexture(Identifier path,T texture,Executor executor){
+    public static <T extends NativeLayeredTexture & VeilPreloadedTexture> CompletableFuture<?> registerPreloadedTexture(Identifier path,T texture,Executor executor){
         return ((TextureManagerExtension)Minecraft.getInstance().getTextureManager()).veil$registerPreloadedTexture(path,texture,executor);
     }
     /** Select a CPU shader owner; actual texture/uniform binding occurs only in its caller's native pass. */
-    public static GpuShaderProgram setShader(Identifier shader,com.mojang.renderpearl.api.pipeline.RenderPipeline state){
+    public static GpuShaderProgram setShader(Identifier shader,com.mojang.blaze3d.pipeline.RenderPipeline state){
         var program=renderer().getShaderManager().getShader(shader,state,RENDER_THREAD_EXECUTOR);selectedShader=program;return program;
     }
     public static @Nullable ShaderProgram setShader(@Nullable ShaderProgram shader){selectedShader=shader;return shader;}

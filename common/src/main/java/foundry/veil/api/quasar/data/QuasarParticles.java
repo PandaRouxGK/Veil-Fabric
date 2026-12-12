@@ -8,7 +8,7 @@ import foundry.veil.api.quasar.data.module.ModuleType;
 import foundry.veil.api.quasar.data.module.ParticleModuleData;
 import foundry.veil.api.quasar.particle.ParticleEmitter;
 import foundry.veil.api.resource.VeilDynamicRegistry;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.RegistryDataLoader;
@@ -32,7 +32,9 @@ public final class QuasarParticles {
     public static final ResourceKey<Registry<EmitterShapeSettings>> EMITTER_SHAPE_SETTINGS = createRegistryKey("quasar/modules/emitter/shape");
     public static final ResourceKey<Registry<ParticleEmitterData>> EMITTER = createRegistryKey("quasar/emitters");
 
-    private static final SuggestionProvider<?> EMITTER_SUGGESTION_PROVIDER = (unused, builder) -> registryAccess().lookup(EMITTER).map(registry -> SharedSuggestionProvider.suggestResource(registry.keySet(), builder)).orElseGet(Suggestions::empty);
+    private static final SuggestionProvider<?> EMITTER_SUGGESTION_PROVIDER = (unused, builder) -> registryAccess().lookup(EMITTER)
+            .map(registry -> SuggestionContext.suggest(registry.keySet().stream().map(key -> key.toString()), builder))
+            .orElseGet(Suggestions::empty);
     private static final List<RegistryDataLoader.RegistryData<?>> REGISTRIES = List.of(
             new RegistryDataLoader.RegistryData<>(MODULES, ParticleModuleData.DIRECT_CODEC, net.minecraft.resources.RegistryValidator.none()),
             new RegistryDataLoader.RegistryData<>(PARTICLE_DATA, QuasarParticleData.DIRECT_CODEC, net.minecraft.resources.RegistryValidator.none()),
@@ -55,7 +57,7 @@ public final class QuasarParticles {
     }
 
     @SuppressWarnings("unchecked")
-    public static <T extends SharedSuggestionProvider> SuggestionProvider<T> emitterSuggestionProvider() {
+    public static <T> SuggestionProvider<T> emitterSuggestionProvider() {
         return (SuggestionProvider<T>) EMITTER_SUGGESTION_PROVIDER;
     }
 

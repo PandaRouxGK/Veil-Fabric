@@ -3,8 +3,10 @@ package foundry.veil.api.client.render.gpu;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
+import com.mojang.blaze3d.pipeline.PipelineBuilder;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 
 import java.util.Objects;
 import java.util.concurrent.CompletionException;
@@ -14,26 +16,32 @@ import java.util.concurrent.Executor;
 public final class GpuPipeline implements AutoCloseable {
     private final GpuDevice device;
     private final RenderPipeline definition;
+    private final RenderPassLayout.Subpass subpass;
     private CompiledRenderPipeline compiled;
     private boolean closed;
 
-    private GpuPipeline(GpuDevice device, RenderPipeline definition, CompiledRenderPipeline compiled) {
+    private GpuPipeline(GpuDevice device, RenderPipeline definition, RenderPassLayout.Subpass subpass, CompiledRenderPipeline compiled) {
         this.device = device;
         this.definition = definition;
+        this.subpass = subpass;
         this.compiled = compiled;
     }
 
-    /** Finish compilation on the caller's render thread, after workers build the shader modules. */
     public static GpuPipeline compile(GpuDevice device, RenderPipeline definition, ShaderSource source, Executor workers) {
+        return compile(device, definition, foundry.veil.api.client.render.shader.NativePipelineBridge.subpassFor(definition), source, workers);
+    }
+
+    /** Finish compilation on the caller's render thread, after workers build the shader modules. */
+    public static GpuPipeline compile(GpuDevice device, RenderPipeline definition, RenderPassLayout.Subpass subpass, ShaderSource source, Executor workers) {
         Objects.requireNonNull(device);
         Objects.requireNonNull(definition);
         definition = foundry.veil.api.client.render.shader.NativePipelineBridge.prepareDirectDefinition(definition, source);
-        return new GpuPipeline(device, definition, compileNative(device, definition, source, workers));
+        return new GpuPipeline(device, definition, subpass, compileNative(device, definition, subpass, source, workers));
     }
 
-    private static CompiledRenderPipeline compileNative(GpuDevice device, RenderPipeline definition, ShaderSource source, Executor workers) {
+    private static CompiledRenderPipeline compileNative(GpuDevice device, RenderPipeline definition, RenderPassLayout.Subpass subpass, ShaderSource source, Executor workers) {
         try {
-            CompiledRenderPipeline result = device.compilePipeline(definition, source, workers).join().finishCompile();
+            CompiledRenderPipeline result = new PipelineBuilder(device).compilePipeline(definition, subpass, source, workers).join().finishCompile();
             if (result == null || result.isClosed()) throw new IllegalStateException("GPU compiler returned no usable pipeline: " + definition.getLocation());
             try {
                 foundry.veil.api.client.render.shader.NativePipelineBridge.directCompiled(definition, result, source);
@@ -51,7 +59,7 @@ public final class GpuPipeline implements AutoCloseable {
         RenderPipeline prepared = foundry.veil.api.client.render.shader.NativePipelineBridge.prepareDirectDefinition(this.definition, source);
         if (!prepared.getBindGroupLayouts().equals(this.definition.getBindGroupLayouts()))
             throw new IllegalArgumentException("Changed native binding layouts require a new immutable pipeline owner");
-        CompiledRenderPipeline replacement = compileNative(this.device, prepared, source, workers);
+        CompiledRenderPipeline replacement = compileNative(this.device, prepared, this.subpass, source, workers);
         CompiledRenderPipeline previous = this.compiled;
         this.compiled = replacement;
         previous.close();

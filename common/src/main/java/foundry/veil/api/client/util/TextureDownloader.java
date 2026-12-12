@@ -3,10 +3,8 @@ package foundry.veil.api.client.util;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import foundry.veil.api.client.render.texture.ArrayTexture;
-import foundry.veil.api.client.render.texture.CubemapTexture;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 import javax.imageio.ImageIO;
@@ -19,9 +17,8 @@ import java.util.concurrent.*;
 /** Native sampled snapshots followed by asynchronous PNG encoding; source resources remain caller-owned. */
 public final class TextureDownloader {
     private TextureDownloader(){}
-    public static CompletableFuture<?> save(String name,Path outputFolder,AbstractTexture texture,boolean flip){
-        return save(name,outputFolder,texture.getTextureView(),texture instanceof CubemapTexture?NativeTexturePreview.Projection.CUBEMAP_FACE:
-                texture instanceof ArrayTexture?NativeTexturePreview.Projection.ARRAY:NativeTexturePreview.Projection.TEXTURE_2D,flip);
+    public static CompletableFuture<?> save(String name,Path outputFolder,TextureHandle texture,boolean flip){
+        return save(name,outputFolder,texture.textureView(),flip);
     }
     public static CompletableFuture<?> save(String name,Path outputFolder,Identifier texture,boolean flip){
         return save(name,outputFolder,Minecraft.getInstance().getTextureManager().getTexture(texture),flip);
@@ -54,7 +51,7 @@ public final class TextureDownloader {
             throw new IllegalArgumentException("PNG capture requires one native RGBA8 preview image");
         final int size=Math.multiplyExact(Math.multiplyExact(image.getWidth(0),image.getHeight(0)),4);final var device=RenderSystem.getDevice();
         try(var buffer=device.createBuffer(()->"Veil native PNG snapshot",GpuBuffer.USAGE_COPY_DST|GpuBuffer.USAGE_MAP_READ,size)){
-            final var encoder=device.createCommandEncoder();encoder.copyTextureToBuffer(texture,buffer,0,()->{},image.baseMipLevel());
+            final var encoder=device.createCommandEncoder();encoder.copyTextureToBuffer(texture,buffer,0,image.baseMipLevel());
             try(var fence=encoder.createFence()){
                 encoder.submit();if(!fence.awaitCompletion(10_000_000_000L))throw new IllegalStateException("Native PNG readback timed out");
                 try(var mapped=buffer.map(true,false)){final byte[] rgba=new byte[size];mapped.data().get(rgba);return rgba;}

@@ -4,7 +4,7 @@ import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import foundry.veil.api.client.render.dynamicbuffer.DynamicBufferType;
 import foundry.veil.api.client.render.dynamicbuffer.DynamicBuffersChange;
@@ -14,6 +14,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -131,17 +132,18 @@ public final class DynamicBufferManager implements AutoCloseable {
         public World retain() { this.ensureLive(); this.references++; return this; }
         public boolean matches(RenderPassDescriptor descriptor) {
             this.ensureLive();
-            return this.mask() != 0 && descriptor.colorAttachments().size() == 1
-                    && descriptor.colorAttachments().getFirst() != null
-                    && descriptor.colorAttachments().getFirst().textureView().texture() == this.color.texture()
-                    && (descriptor.depthAttachment() == null || this.depth != null
-                        && descriptor.depthAttachment().textureView().texture() == this.depth.texture());
+            return this.mask() != 0 && descriptor.attachments().size() == 1
+                    && descriptor.attachments().getFirst() != null
+                    && descriptor.attachments().getFirst().textureView().texture() == this.color.texture()
+                    && (descriptor.attachments().size() < 2 || this.depth != null
+                        && descriptor.attachments().getLast().textureView().texture() == this.depth.texture());
         }
         public RenderPassDescriptor extend(RenderPassDescriptor descriptor) { this.ensureLive(); return this.snapshot.extend(descriptor); }
         RenderPassDescriptor extendCoverage(CommandEncoder encoder, RenderPassDescriptor descriptor) {
             this.ensureLive();
             if (this.coverage == null) this.coverage = DynamicBufferManager.this.retainCoverage(this.color.getWidth(0), this.color.getHeight(0), this.mask());
-            this.coverage.initialize(encoder, this.snapshot::texture, this.color, descriptor.colorAttachments().getFirst().clearValue());
+            this.coverage.initialize(encoder, this.snapshot::texture, this.color, descriptor.attachments().getFirst().clearValue() == null
+                ? Optional.empty() : Optional.of(descriptor.attachments().getFirst().clearValue().color()));
             return this.coverage.extend(descriptor);
         }
         void resolveCoverage(CommandEncoder encoder) { this.ensureLive(); this.coverage.resolve(encoder, this.snapshot::texture); }

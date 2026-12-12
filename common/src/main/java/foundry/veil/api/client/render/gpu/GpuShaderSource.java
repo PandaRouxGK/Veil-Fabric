@@ -1,6 +1,6 @@
 package foundry.veil.api.client.render.gpu;
 
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -47,7 +47,7 @@ public final class GpuShaderSource implements ShaderSource {
     public synchronized String rawShader(Identifier id, ShaderType stage) {
         this.ensureOpen();
         return this.rawShaders.computeIfAbsent(new ShaderKey(id, stage), key -> {
-            Identifier file = stage.idConverter().idToFile(id);
+            Identifier file = foundry.veil.api.client.render.shader.NativePipelineBridge.shaderFile(id, stage);
             if (this.programFolder != null) {
                 Identifier custom = Identifier.fromNamespaceAndPath(id.getNamespace(), this.programFolder + "/" + id.getPath()
                         + (stage == ShaderType.VERTEX ? ".vsh" : ".fsh"));
@@ -58,7 +58,7 @@ public final class GpuShaderSource implements ShaderSource {
     }
     public Processor processor() { return this.processor; }
     /** Detach/process both managed roots together so shared typed uniforms have identical offsets in every stage. */
-    public synchronized void prepare(com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline) {
+    public synchronized void prepare(com.mojang.blaze3d.pipeline.RenderPipeline pipeline) {
         this.ensureOpen();
         if (!(this.processor instanceof foundry.veil.impl.client.render.shader.processor.NativeShaderProcessor nativeProcessor)) return;
         if (pipeline.getShaders().entrySet().stream().allMatch(entry -> this.shaders.containsKey(new ShaderKey(entry.getValue(), entry.getKey())))) return;

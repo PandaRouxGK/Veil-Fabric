@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import foundry.veil.api.client.render.framebuffer.FramebufferManager;
 import foundry.veil.api.client.registry.RenderTypeShardRegistry;
 import foundry.veil.api.client.render.shader.ShaderManager;
@@ -13,10 +13,11 @@ import foundry.veil.impl.client.render.rendertype.DynamicRenderTypeManager;
 import foundry.veil.impl.client.render.rendertype.NativeRenderTypeDraws;
 import foundry.veil.impl.client.render.pipeline.VeilShaderBlockState;
 import foundry.veil.mixin.rendertype.accessor.RenderTypeAccessor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import foundry.veil.mixin.rendertype.accessor.RenderSetupAccessor;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -33,10 +34,10 @@ public final class VeilRenderType {
     public static RenderType create(String name, VertexFormat format, PrimitiveTopology topology, int bufferSize,
                                      boolean affectsCrumbling, boolean sort, boolean outline, VeilRenderTypeBuilder.State state) {
         final var pipeline = VeilRenderTypeBuilder.pipeline(Identifier.fromNamespaceAndPath("veil", "dynamic/" + Integer.toUnsignedString(name.hashCode(), 16)),
-                state, format, topology, List.of(com.mojang.renderpearl.api.pipeline.ColorTargetState.DEFAULT.format()),
+                state, format, topology, List.of(com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM),
                 com.mojang.renderpearl.api.GpuFormat.D32_FLOAT);
         final var setup = VeilRenderTypeBuilder.setup(pipeline, state, affectsCrumbling, sort, outline);
-        final var type = RenderTypeShardRegistry.constructing(() -> RenderTypeAccessor.veil$create(name, setup));
+        final RenderType type = RenderTypeShardRegistry.constructing(() -> RenderTypeAccessor.veil$create(name, setup));
         NativeRenderTypeDraws.register(type, state, bufferSize);
         RenderTypeShardRegistry.created(type);
         return type;
@@ -63,7 +64,7 @@ public final class VeilRenderType {
         final var state = NativeRenderTypeDraws.state(type);
         return new VeilRenderTypeAccessor() {
             @Override public RenderSetup renderSetup() { return setup; }
-            @Override public com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline() { return type.pipeline(); }
+            @Override public com.mojang.blaze3d.pipeline.RenderPipeline pipeline() { return ((RenderSetupAccessor) (Object) setup).veil$getPipelineProvider().apply(null); }
             @Override public Identifier veilShaderId() { return state != null ? state.veilShader() : null; }
             @Override public Identifier outputState() { return state != null ? state.output() : null; }
         };
@@ -113,7 +114,7 @@ public final class VeilRenderType {
             // Legacy layered types define ordered blending. Disable the first native type's OIT
             // multipass container so every layer reuses the staged geometry exactly once.
             final var first = prepared.getFirst();
-            final var combined = new PreparedRenderType(first.name(), first.pipeline(), null, first.dynamicTransforms(), first.scissorState(), first.textures());
+            final var combined = new PreparedRenderType(first.name(), first.pipelineProvider(), first.dynamicTransforms(), first.textures());
             NativeRenderTypeDraws.layered(combined, prepared);
             return combined;
         }
@@ -125,7 +126,7 @@ public final class VeilRenderType {
         private final Identifier id;
         private Object[] params = new Object[0];
         private RenderTypeWrapper(Identifier id) {
-            super(id.toString(), RenderSetup.builder(RenderPipelines.DEBUG_QUADS).createRenderSetup());
+            super(id.toString(), RenderSetup.builder(stage -> null).createRenderSetup());
             this.id = Objects.requireNonNull(id);
         }
         public void setParams(Object... params) { this.params = params.clone(); }
@@ -138,7 +139,6 @@ public final class VeilRenderType {
         @Override public PreparedRenderType prepare() { return require().prepare(); }
         @Override public VertexFormat format() { return require().format(); }
         @Override public PrimitiveTopology primitiveTopology() { return require().primitiveTopology(); }
-        @Override public com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline() { return require().pipeline(); }
         @Override public Optional<RenderType> outline() { return require().outline(); }
         @Override public boolean isOutline() { return require().isOutline(); }
         @Override public boolean affectsCrumbling() { return require().affectsCrumbling(); }

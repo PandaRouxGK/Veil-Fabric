@@ -6,7 +6,7 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import foundry.veil.api.client.render.CullFrustum;
@@ -42,7 +42,7 @@ public abstract class InstancedLightRenderer<T extends LightData & InstancedLigh
         try (var storage = new ByteBufferBuilder(256)) {
             var builder = new BufferBuilder(storage, PrimitiveTopology.TRIANGLE_STRIP, DefaultVertexFormat.POSITION);
             this.createMesh(builder);
-            this.mesh.upload(encoder, builder.buildOrThrow(), VertexArray.DrawUsage.STATIC); encoder.submit();
+            this.mesh.upload(encoder, builder.buildOrThrow(), DefaultVertexFormat.POSITION, VertexArray.DrawUsage.STATIC); encoder.submit();
         }
         catch (RuntimeException | Error failure) { this.mesh.close(); throw failure; }
     }

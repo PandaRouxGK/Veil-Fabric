@@ -7,6 +7,7 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import org.jetbrains.annotations.Nullable;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.function.Supplier;
 
 /**
  * Backend-independent framebuffer storage for Minecraft 26.3 render passes.
@@ -34,6 +36,7 @@ public final class GpuFramebuffer implements AutoCloseable {
     private final boolean owned;
     private List<Attachment> colors;
     @Nullable private Attachment depth;
+    private RenderPassLayout layout;
     private int width;
     private int height;
     private boolean closed;
@@ -44,6 +47,7 @@ public final class GpuFramebuffer implements AutoCloseable {
         this.label = Objects.requireNonNull(label);
         this.colorFormats = List.copyOf(colorFormats);
         this.depthFormat = depthFormat;
+        this.layout = layoutFor(label, this.colorFormats, depthFormat);
         this.owned = true;
         this.colors = List.of();
         this.allocate(width, height);
@@ -61,6 +65,7 @@ public final class GpuFramebuffer implements AutoCloseable {
         GpuTextureView depthView = target.getDepthTextureView();
         this.depth = depthView != null ? Attachment.borrow(depthView) : null;
         this.depthFormat = this.depth != null ? this.depth.texture().getFormat() : null;
+        this.layout = layoutFor(label, this.colorFormats, this.depthFormat);
         validateLayout(device, this.colorFormats, this.depthFormat, width, height);
     }
 
@@ -74,8 +79,9 @@ public final class GpuFramebuffer implements AutoCloseable {
         if(depthView!=null){requireBorrowedView(device,depthView);requireSize(depthView,width,height);}
         this.colors=views.stream().map(Attachment::borrow).toList();
         this.depth=depthView!=null?Attachment.borrow(depthView):null;
-        this.colorFormats=views.stream().map(view->view.texture().getFormat()).toList();
+                this.colorFormats = views.stream().map(view->view.texture().getFormat()).toList();
         this.depthFormat=depthView!=null?depthView.texture().getFormat():null;
+        this.layout = layoutFor(label, this.colorFormats, this.depthFormat);
         validateLayout(device,colorFormats,depthFormat,width,height);
     }
 
@@ -95,8 +101,9 @@ public final class GpuFramebuffer implements AutoCloseable {
         final Object owner;
         if(view.texture() instanceof com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture texture)
             owner=nativeField(com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture.class,texture,"device");
-        else if(view.texture() instanceof com.mojang.renderpearl.backend.opengl.GlTexture texture) {
-            owner=nativeField(com.mojang.renderpearl.backend.opengl.GlTexture.class,texture,"frameBufferCache");
+        else if("GlTexture".equals(view.texture().getClass().getSimpleName())) {
+            // The OpenGL backend type is package-private in 26.4; read its owning cache reflectively.
+            owner=nativeField(view.texture().getClass(),view.texture(),"frameBufferCache");
             if(owner!=nativeField(backend.getClass(),backend,"frameBufferCache"))throw new IllegalArgumentException("Texture belongs to another GPU device");
             return;
         } else throw new IllegalArgumentException("Unknown native GPU texture owner: "+view.texture().getClass().getName());
@@ -162,10 +169,68 @@ public final class GpuFramebuffer implements AutoCloseable {
         Attachment previousDepth = this.depth;
         this.colors = List.copyOf(replacements);
         this.depth = newDepth;
+        this.layout = layoutFor(this.label, this.colorFormats, this.depthFormat);
         this.width = width;
         this.height = height;
         for (Attachment attachment : previous) attachment.close();
         if (previousDepth != null) previousDepth.close();
+    }
+
+    /** Single-subpass layout whose attachment formats match this framebuffer, in attachment order. */
+    public RenderPassLayout layout() { this.ensureOpen(); return this.layout; }
+
+    /** The subpass a pipeline drawn into this framebuffer must be compiled for. */
+    public RenderPassLayout.Subpass subpass() { this.ensureOpen(); return this.layout.subpass(0); }
+
+    /** Build the real single-subpass layout for the given attachment formats. */
+    public static RenderPassLayout layoutFor(String label, List<GpuFormat> colors, @Nullable GpuFormat depth) {
+        RenderPassLayout.Builder builder = new RenderPassLayout.Builder(label);
+        RenderPassLayout.Builder.Subpass subpass = builder.withSubpass(label);
+        for (GpuFormat format : colors) subpass.withColorAttachment(builder.withAttachment(format));
+        if (depth != null) subpass.withDepthAttachment(builder.withAttachment(depth));
+        return builder.build();
+    }
+
+    /** Build the real single-subpass layout which matches an existing attachment list. */
+    public static RenderPassLayout layoutFor(String label, List<RenderPassDescriptor.Attachment> attachments) {
+        RenderPassLayout.Builder builder = new RenderPassLayout.Builder(label);
+        RenderPassLayout.Builder.Subpass subpass = builder.withSubpass(label);
+        for (RenderPassDescriptor.Attachment attachment : attachments) {
+            GpuFormat format = attachment.textureView().texture().getFormat();
+            RenderPassLayout.Builder.Attachment created = builder.withAttachment(format);
+            if (format.hasColorAspect()) subpass.withColorAttachment(created); else subpass.withDepthAttachment(created);
+        }
+        return builder.build();
+    }
+
+    /** Rebuild a caller pass with extra color attachments appended, keeping every load/store/clear value. */
+    public static RenderPassDescriptor extend(RenderPassDescriptor caller, String label, List<GpuTextureView> extraColors) {
+        List<RenderPassDescriptor.Attachment> attachments = new ArrayList<>(caller.attachments());
+        for (GpuTextureView view : extraColors) attachments.add(new RenderPassDescriptor.Attachment(view, true, true, null));
+        if (attachments.size() > ColorTargetState.MAX_COLOR_TARGETS + 1)
+            throw new IllegalArgumentException("Too many color attachments: " + attachments.size());
+        RenderPassDescriptor.Builder builder = RenderPassDescriptor.builder(caller.label(), layoutFor(label, attachments));
+        attachments.forEach(builder::withAttachment);
+        return builder.build(caller.renderArea());
+    }
+
+    /** Build a descriptor whose layout matches the attachment views exactly. */
+    public static RenderPassDescriptor describe(Supplier<String> label, String layoutName, List<GpuTextureView> colors,
+                                               @Nullable GpuTextureView depth, List<Optional<Vector4fc>> clearColors, OptionalDouble clearDepth) {
+        List<GpuFormat> formats = new ArrayList<>();
+        for (GpuTextureView color : colors) formats.add(color.texture().getFormat());
+        RenderPassLayout layout = layoutFor(layoutName, formats, depth != null ? depth.texture().getFormat() : null);
+        RenderPassDescriptor.Builder builder = RenderPassDescriptor.builder(label, layout);
+        for (int index = 0; index < colors.size(); index++) {
+            Optional<Vector4fc> clear = index < clearColors.size() ? clearColors.get(index) : Optional.empty();
+            if (clear.isPresent()) builder.withAttachment(colors.get(index), clear.get());
+            else builder.withAttachment(colors.get(index));
+        }
+        if (depth != null) {
+            if (clearDepth.isPresent()) builder.withAttachment(depth, (float) clearDepth.getAsDouble());
+            else builder.withAttachment(depth);
+        }
+        return builder.build();
     }
 
     /** Begin an explicit pass, retaining existing pixels in every attachment. */
@@ -182,12 +247,16 @@ public final class GpuFramebuffer implements AutoCloseable {
         this.ensureOpen();
         if (clearColors.size() > this.colors.size()) throw new IllegalArgumentException("Too many color clear values");
         if (clearDepth.isPresent() && this.depth == null) throw new IllegalArgumentException("No depth attachment to clear");
-        var descriptor = RenderPassDescriptor.builder(() -> this.label);
+        var descriptor = RenderPassDescriptor.builder(() -> this.label, this.layout);
         for (int index = 0; index < this.colors.size(); index++) {
-            descriptor.withColorAttachment(this.colors.get(index).view(), index < clearColors.size()
-                    ? clearColors.get(index) : Optional.empty());
+            Optional<Vector4fc> clear = index < clearColors.size() ? clearColors.get(index) : Optional.empty();
+            if (clear.isPresent()) descriptor.withAttachment(this.colors.get(index).view(), clear.get());
+            else descriptor.withAttachment(this.colors.get(index).view());
         }
-        if (this.depth != null) descriptor.withDepthAttachment(this.depth.view(), clearDepth);
+        if (this.depth != null) {
+            if (clearDepth.isPresent()) descriptor.withAttachment(this.depth.view(), (float) clearDepth.getAsDouble());
+            else descriptor.withAttachment(this.depth.view());
+        }
         return encoder.createRenderPass(descriptor.build());
     }
 
@@ -237,7 +306,7 @@ public final class GpuFramebuffer implements AutoCloseable {
 
     private static void validateLayout(GpuDevice device, List<GpuFormat> colors, @Nullable GpuFormat depth, int width, int height) {
         if (colors.isEmpty() && depth == null) throw new IllegalArgumentException("A framebuffer needs at least one attachment");
-        int limit = Math.min(ColorTargetState.MAX_COLOR_TARGETS, device.getDeviceInfo().limits().maxColorAttachments());
+        int limit = ColorTargetState.MAX_COLOR_TARGETS;
         if (colors.size() > limit) throw new IllegalArgumentException("Too many color attachments: " + colors.size() + ", limit " + limit);
         for (GpuFormat format : colors) {
             if (!format.hasColorAspect()) throw new IllegalArgumentException("Not a color format: " + format);

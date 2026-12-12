@@ -56,7 +56,7 @@ public class ShaderInjectProcessor implements ShaderPreProcessor {
         }
         this.applyModifiers(name, tree, applyVersion);
         if (ctx.isSourceFile()) {
-            this.applyModifiers(ctx.stage().idConverter().idToFile(name), tree, applyVersion);
+            this.applyModifiers(foundry.veil.api.client.render.shader.NativePipelineBridge.shaderFile(name, ctx.stage()), tree, applyVersion);
             if (ctx instanceof VeilContext veil && veil.definition() != null)
                 this.applyModifiers(Identifier.fromNamespaceAndPath(name.getNamespace(), "pinwheel/shaders/program/" + name.getPath()
                         + (ctx.isVertex() ? ".vsh" : ".fsh")), tree, applyVersion);

@@ -3,6 +3,8 @@ package foundry.veil.api.client.util;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.*;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.textures.*;
 import foundry.veil.api.client.render.gpu.*;
 import net.minecraft.resources.Identifier;
@@ -71,7 +73,7 @@ public final class NativeTexturePreview implements AutoCloseable {
         final var pipeline=RenderPipeline.builder().withLocation(FRAGMENT).withVertexShader(VERTEX).withFragmentShader(FRAGMENT)
                 .withPrimitiveTopology(PrimitiveTopology.TRIANGLES).withCull(false).withDepthStencilState(Optional.empty())
                 .withBindGroupLayout(BindGroupLayout.builder().withUniform("Preview",UniformType.UNIFORM_BUFFER).withUniform("SourceSampler",UniformType.COMBINED_IMAGE_SAMPLER).build())
-                .withColorTargetState(new ColorTargetState(Optional.empty(),GpuFormat.RGBA8_UNORM,ColorTargetState.WRITE_ALL)).build();
+                .withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_ALL)).build();
         try(var source=new ShaderSource(){
             public String getShader(Identifier id,ShaderType type){return type==ShaderType.VERTEX?vertex:fragment;}
             public CachedIncludeSource getInclude(Identifier id){throw new IllegalArgumentException("Texture preview shader has no include: "+id);}

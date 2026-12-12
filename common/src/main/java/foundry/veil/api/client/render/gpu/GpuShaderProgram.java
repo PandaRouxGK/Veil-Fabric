@@ -5,8 +5,8 @@ import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -49,6 +49,11 @@ public class GpuShaderProgram implements ShaderProgram {
     private java.util.Set<net.minecraft.resources.Identifier> includes;
 
     public GpuShaderProgram(GpuDevice device, RenderPipeline definition, ShaderSource source, Executor workers) {
+        this(device, definition, foundry.veil.api.client.render.shader.NativePipelineBridge.subpassFor(definition), source, workers);
+    }
+
+    /** The subpass must belong to the render pass layout this program is drawn into. */
+    public GpuShaderProgram(GpuDevice device, RenderPipeline definition, com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass, ShaderSource source, Executor workers) {
         this.device = Objects.requireNonNull(device);
         definition = foundry.veil.api.client.render.shader.NativePipelineBridge.prepareDirectDefinition(definition, source);
         this.generatedBlocks = foundry.veil.api.client.render.shader.NativePipelineBridge.generatedUniformBlocks(source);
@@ -57,7 +62,7 @@ public class GpuShaderProgram implements ShaderProgram {
         for (var uniform : BindGroupLayout.flattenUniforms(definition.getBindGroupLayouts())) {
             this.declarations.put(uniform.name(), uniform.type());
         }
-        this.pipeline = GpuPipeline.compile(device, definition, source, workers);
+        this.pipeline = GpuPipeline.compile(device, definition, subpass, source, workers);
         try {
             this.automaticLayouts.forEach(this::createUniformBlock);
         } catch (RuntimeException | Error failure) {

@@ -9,7 +9,7 @@ import foundry.veil.api.client.render.gpu.GpuFramebuffer;
 import foundry.veil.api.client.render.texture.TextureFilter;
 import foundry.veil.api.util.EnumCodec;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -35,11 +35,11 @@ public sealed interface ShaderTextureSource permits LocationSource, FramebufferS
     @FunctionalInterface
     interface Context {
         @Nullable GpuFramebuffer getFramebuffer(Identifier name);
-        default AbstractTexture getTextureResource(Identifier name) {
+        default TextureHandle getTextureResource(Identifier name) {
             return Minecraft.getInstance().getTextureManager().getTexture(name);
         }
-        default GpuTextureView getTexture(Identifier name) { return this.getTextureResource(name).getTextureView(); }
-        default GpuSampler getSampler(Identifier name) { return this.getTextureResource(name).getSampler(); }
+        default GpuTextureView getTexture(Identifier name) { return this.getTextureResource(name).textureView(); }
+        default GpuSampler getSampler(Identifier name) { return this.getTextureResource(name).sampler(); }
         /** Framebuffer-specific sampling settings are supplied by its resource manager. */
         default TextureFilter framebufferFilter(Identifier name, int colorAttachment, boolean depth) { return TextureFilter.CLAMP; }
     }

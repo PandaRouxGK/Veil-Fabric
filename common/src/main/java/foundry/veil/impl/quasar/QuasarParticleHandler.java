@@ -6,6 +6,8 @@ import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.pipeline.*;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import foundry.veil.api.client.render.CachedBufferSource;
 import foundry.veil.api.client.render.MatrixStack;
 import foundry.veil.api.client.render.VeilRenderSystem;
@@ -109,8 +111,8 @@ public final class QuasarParticleHandler {
     private static void releasePipelines(){if(shaders!=null)pipelines.forEach((key,value)->{if(key.state.veilShader()!=null)shaders.releaseShader(key.state.veilShader(),value);});pipelines.clear();shaders=null;}
     public static void free(){endFrame();releasePipelines();}
     public static void setLevel(@Nullable ClientLevel level){VeilRenderSystem.renderer().getParticleManager().setLevel(level);free();}
-    private record Key(RenderType type,VeilRenderTypeBuilder.State state,com.mojang.renderpearl.api.vertex.VertexFormat format,PrimitiveTopology topology,List<GpuFormat> colors,boolean depth){}
-    private record Pending(RenderType type,VertexArray.Draw geometry,com.mojang.renderpearl.api.vertex.VertexFormat format,PrimitiveTopology topology,ByteBuffer bytes,int count,Matrix4f projection,Matrix4f view)implements AutoCloseable{
+    private record Key(RenderType type,VeilRenderTypeBuilder.State state,com.mojang.blaze3d.vertex.VertexFormat format,PrimitiveTopology topology,List<GpuFormat> colors,boolean depth){}
+    private record Pending(RenderType type,VertexArray.Draw geometry,com.mojang.blaze3d.vertex.VertexFormat format,PrimitiveTopology topology,ByteBuffer bytes,int count,Matrix4f projection,Matrix4f view)implements AutoCloseable{
         @Override public void close(){geometry.close();}
     }
     private QuasarParticleHandler(){}

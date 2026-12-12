@@ -4,6 +4,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.*;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import foundry.veil.api.client.render.shader.NativePipelineBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Util;
@@ -126,7 +128,7 @@ public final class VanillaShaderCompiler implements AutoCloseable {
         for (int index = 0; index < types.length; index++) {
             if ((produced & types[index].getMask()) == 0) {
                 ColorTargetState original = colors.get(base + index);
-                colors.set(base + index, new ColorTargetState(original.blendFunction(), original.format(), coverage ? ColorTargetState.WRITE_ALPHA : ColorTargetState.WRITE_NONE));
+                colors.set(base + index, new ColorTargetState(original.blendFunction(), coverage ? ColorTargetState.WRITE_ALPHA : ColorTargetState.WRITE_NONE));
             }
         }
         if (coverage) {
@@ -138,12 +140,12 @@ public final class VanillaShaderCompiler implements AutoCloseable {
                 }
                 int index = base + types.length + group;
                 ColorTargetState original = colors.get(index);
-                colors.set(index, new ColorTargetState(original.blendFunction(), original.format(), writes));
+                colors.set(index, new ColorTargetState(original.blendFunction(), writes));
             }
         }
         var snippet = new RenderPipeline.Snippet(definition.getShaders(), Optional.of(definition.getShaderDefines()), Optional.of(definition.getBindGroupLayouts()),
                 colors.toArray(ColorTargetState[]::new), colors.size(), Optional.ofNullable(definition.getDepthStencilState()),
-                Optional.of(definition.getPolygonMode()), Optional.of(definition.isCull()), definition.getVertexFormatBindings().toArray(com.mojang.renderpearl.api.vertex.VertexFormat[]::new),
+                Optional.of(definition.getPolygonMode()), Optional.of(definition.isCull()), definition.getVertexFormatBindings().toArray(com.mojang.blaze3d.vertex.VertexFormat[]::new),
                 Optional.of(definition.getPrimitiveTopology()), definition.pushConstantSize());
         return RenderPipeline.builder(snippet).withLocation(definition.getLocation()).build();
     }
@@ -151,7 +153,7 @@ public final class VanillaShaderCompiler implements AutoCloseable {
     private record Key(int mask, Map<ShaderType, net.minecraft.resources.Identifier> shaders,
                        net.minecraft.client.renderer.ShaderDefines defines, List<BindGroupLayout> bindings,
                        List<ColorTargetState> colors, DepthStencilState depth, PolygonMode polygon, boolean cull,
-                       List<com.mojang.renderpearl.api.vertex.VertexFormat> vertices, PrimitiveTopology topology, int pushConstants) {
+                       List<com.mojang.blaze3d.vertex.VertexFormat> vertices, PrimitiveTopology topology, int pushConstants) {
         Key(int mask, RenderPipeline definition) {
             this(mask, definition.getShaders(), definition.getShaderDefines(), definition.getBindGroupLayouts(),
                     Collections.unmodifiableList(new ArrayList<>(definition.getColorTargetStates())), definition.getDepthStencilState(),

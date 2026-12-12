@@ -1,6 +1,6 @@
 package foundry.veil.impl.client.render.dynamicbuffer;
 
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import foundry.veil.impl.client.render.shader.processor.NativeGlslNodeWriter;
 import foundry.veil.impl.client.render.shader.processor.NativeGlslTreeWriter;
 import foundry.veil.api.client.render.dynamicbuffer.DynamicBufferType;

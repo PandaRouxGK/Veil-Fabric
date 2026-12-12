@@ -1,6 +1,6 @@
 package foundry.veil.api.client.render.rendertype;
 
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;

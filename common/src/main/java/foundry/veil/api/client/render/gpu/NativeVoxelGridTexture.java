@@ -31,7 +31,7 @@ public final class NativeVoxelGridTexture implements AutoCloseable {
         if (cells.remaining() != SIDE * SIDE) throw new IllegalArgumentException("Voxel grid must contain exactly 64 cubed cells");
         try (var image = new NativeImage(NativeImage.Format.LUMINANCE, SIDE, SIDE, false)) {
             image.getPixelBytes().put(cells.duplicate());
-            encoder.writeToTexture(this.texture, image);
+            encoder.writeToTexture(this.texture, image.getPixelBytes().duplicate(), 0, 0, 0, 0, SIDE, SIDE);
         }
     }
     @Override public void close() { this.sampler.close(); this.view.close(); this.texture.close(); }

@@ -3,7 +3,9 @@ package foundry.veil.api.client.render.gpu;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.pipeline.*;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import foundry.veil.api.client.render.vertex.VertexArray;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -22,8 +24,7 @@ public final class NativeLightPass {
                 .withUniform("BlockGrid", UniformType.COMBINED_IMAGE_SAMPLER);
         var builder = RenderPipeline.builder().withLocation(id).withVertexShader(id).withFragmentShader(id)
                 .withBindGroupLayout(bindings.build()).withCull(volume).withPrimitiveTopology(topology)
-                .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.ADDITIVE),
-                        target.color(0).texture().getFormat(), ColorTargetState.WRITE_ALL));
+                .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.ADDITIVE), ColorTargetState.WRITE_ALL));
         formats.forEach(builder::withVertexBinding);
         // The inward volume's far wall must be behind the surface; native depth is reversed.
         if (volume) builder.withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN, false));

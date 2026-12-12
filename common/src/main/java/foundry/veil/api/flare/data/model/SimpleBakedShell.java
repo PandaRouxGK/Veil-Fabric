@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import foundry.veil.api.client.render.vertex.VertexArray;
 import foundry.veil.api.flare.model.BakedShell;
 
@@ -39,7 +39,7 @@ public class SimpleBakedShell implements BakedShell {
         try (ByteBufferBuilder bytes = new ByteBufferBuilder(Math.multiplyExact(this.faces.size(), 4 * format.getVertexSize()))) {
             BufferBuilder builder = new BufferBuilder(bytes, PrimitiveTopology.QUADS, format);
             for (FlareBakedQuad quad : this.faces) quad.putBakedQuadInto(builder, format);
-            mesh.upload(encoder, builder.buildOrThrow(), VertexArray.DrawUsage.STATIC);
+            mesh.upload(encoder, builder.buildOrThrow(), format, VertexArray.DrawUsage.STATIC);
         } catch (RuntimeException | Error failure) {
             mesh.free();
             throw failure;

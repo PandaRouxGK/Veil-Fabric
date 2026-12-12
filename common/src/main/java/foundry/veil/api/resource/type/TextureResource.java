@@ -72,9 +72,10 @@ public record TextureResource(VeilResourceInfo resourceInfo) implements VeilReso
     public void hotReload(VeilResourceManager resourceManager) throws IOException {
         final var resources=resourceManager.resources(this.resourceInfo);
         final var client=Minecraft.getInstance();
-        final var texture=client.getTextureManager().getTexture(this.resourceInfo.location());
-        if(texture instanceof net.minecraft.client.renderer.texture.ReloadableTexture reloadable){
-            try(var contents=reloadable.loadContents(resources)){reloadable.apply(contents);}
+        // 26.4 owns reload in the texture manager: releasing the entry rebuilds it from the live pack resources.
+        if(resources.getResource(this.resourceInfo.location()).isPresent()){
+            client.getTextureManager().release(this.resourceInfo.location());
+            client.getTextureManager().getTexture(this.resourceInfo.location());
         }
         final var sprite=SpriteSource.TEXTURE_ID_CONVERTER.fileToId(this.resourceInfo.location());
         final boolean[] used={false};
