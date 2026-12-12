@@ -15,6 +15,6 @@ public class BlockRendererMixin {
     @Shadow @Final private ChunkVertexEncoder.Vertex[] vertices;
     @Inject(method="bufferQuad",at=@At("HEAD"))
     private void veil$captureNormals(MutableQuadViewImpl quad,float[] brightness,Material material,CallbackInfo ci){
-        for(int i=0;i<4;i++)((ChunkVertexEncoderVertexExtension)this.vertices[i]).veil$setNormal(quad.getAccurateNormal(ModelQuadOrientation.NORMAL.getVertexIndex(i)));
+        for(int i=0;i<4;i++)((ChunkVertexEncoderVertexExtension)this.vertices[i]).veil$setNormal(quad.sodium$getAccurateNormal(ModelQuadOrientation.NORMAL.getVertexIndex(i)));
     }
 }

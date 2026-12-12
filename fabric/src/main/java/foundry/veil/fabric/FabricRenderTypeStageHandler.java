@@ -4,8 +4,9 @@ import foundry.veil.api.event.VeilRenderLevelStageEvent;
 import foundry.veil.fabric.event.FabricVeilRenderLevelStageEvent;
 import foundry.veil.impl.client.necromancer.render.NecromancerRenderDispatcher;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelTerrainRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+
+import net.fabricmc.fabric.api.client.rendering.v1.level.AbstractLevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,11 +36,11 @@ public final class FabricRenderTypeStageHandler {
         LevelRenderEvents.END_MAIN.register(context -> fire(VeilRenderLevelStageEvent.Stage.END_MAIN, context));
     }
 
-    private static void fire(VeilRenderLevelStageEvent.Stage stage, LevelTerrainRenderContext nativeContext) {
-        LevelRenderContext geometry = nativeContext instanceof LevelRenderContext context ? context : null;
+    private static void fire(VeilRenderLevelStageEvent.Stage stage, AbstractLevelRenderContext nativeContext) {
+        LevelSubmitContext geometry = nativeContext instanceof LevelSubmitContext context ? context : null;
         var context = new VeilRenderLevelStageEvent.Context(stage, nativeContext.gameRenderer(), nativeContext.levelRenderer(),
                 nativeContext.levelState(), geometry != null ? geometry.poseStack() : null,
-                stage == VeilRenderLevelStageEvent.Stage.COLLECT_SUBMITS && geometry != null ? geometry.submitNodeCollector() : null);
+                geometry != null ? geometry.submitNodeCollector() : null);
         if (stage == VeilRenderLevelStageEvent.Stage.COLLECT_SUBMITS && geometry != null) {
             try (var skeletal = NecromancerRenderDispatcher.begin(geometry.submitNodeCollector())) {
                 List<Submission> submissions;

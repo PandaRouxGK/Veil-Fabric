@@ -21,7 +21,7 @@ public class DefaultFluidRendererMixin {
     private void veil$captureNormals(ChunkModelBuilder builder,TranslucentGeometryCollector collector,Material material,BlockPos offset,
                                     ModelQuadView quad,ModelQuadFacing facing,boolean flip,CallbackInfo ci){
         for(int i=0;i<4;i++){
-            int normal=quad.getAccurateNormal(i);if(flip)normal=NormI8.flipPacked(normal);
+            int normal=quad.sodium$getAccurateNormal(i);if(flip)normal=NormI8.flipPacked(normal);
             ((ChunkVertexEncoderVertexExtension)this.vertices[flip?(4-i)&3:i]).veil$setNormal(normal);
         }
     }

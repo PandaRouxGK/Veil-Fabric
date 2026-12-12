@@ -1,7 +1,7 @@
 package foundry.veil.fabric.compat.sodium;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import foundry.veil.api.compat.SodiumCompat;
 import foundry.veil.fabric.mixin.compat.sodium.*;
 import it.unimi.dsi.fastutil.longs.LongLists;
@@ -25,10 +25,8 @@ public final class VeilFabricSodiumCompat implements SodiumCompat {
     }
     @Override public Map<Identifier,RenderPipeline> getPipelines(){
         RenderSystem.assertOnRenderThread();Map<Identifier,RenderPipeline> result=new TreeMap<>();
+        // Sodium 26.4 keys every terrain pipeline, OIT variants included, by ShaderCompilationParameters.
         NativeSodiumPipelinesAccessor.veil$programs().values().forEach(pipeline->result.put(pipeline.getLocation(),pipeline));
-        NativeSodiumPipelinesAccessor.veil$oitPrograms().values().forEach(set->{
-            for(var pipeline:List.of(set.depthBoundsPipeline(),set.transmittancePipeline(),set.accumulatePipeline()))result.put(pipeline.getLocation(),pipeline);
-        });
         return Collections.unmodifiableMap(result);
     }
     @Override public CompletableFuture<Void> recompile(){RenderSystem.assertOnRenderThread();return Minecraft.getInstance().reloadResourcePacks();}
