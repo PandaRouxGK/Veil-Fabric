@@ -79,6 +79,10 @@ Captures live in `26.4Fabric/captures/veil/`.
   added). The second one has the halo and the lit ground and glass.
 - The MRT/OIT layouts do not break the frame: `03-layouts-passthrough.png` shows
   glass and ice correct with two color targets and the OIT pass extended.
+- The MRT payloads hold real data: `04-mrt-targets-before-fix.png` has empty
+  targets, `04-mrt-targets-after-fix.png` has the albedo half filled with block
+  textures and the normal half filled with the real face orientation (violet is a
+  face towards the camera, green a face towards the sky). See the next section.
 - Reload is stable: `06-after-reload-added.png` is taken after a reload and after
   a pipeline was added again; the frame is correct and the bloom halo is still
   there. `05-after-reload.png` is the frame right after the reload.
@@ -87,25 +91,49 @@ Captures live in `26.4Fabric/captures/veil/`.
   four exceptions in the log are the offline account ones (`401` on
   `/player/attributes`, Realms `SignedJWT`).
 
-### Not finished: the MRT payload targets stay empty
+All captures were taken again on the build that fills the payloads.
 
-`04-mrt-targets.png` is black on the albedo half and flat on the normal half, so
-the buffers are still zero in the post stage even though:
+### MRT payloads for the native terrain pass
 
-- the world pass is extended (`dynamic select: attachments=2 mask=3
-  matches=true`, four color targets in the coverage variant),
-- the coverage resolve runs every frame and reaches the destination texture (a
-  diagnostic that wrote a constant colour into `dynamic_coverage_resolve.fsh`
-  filled the frame),
-- the coverage alpha channel does arrive, so the geometry coverage write and the
-  resolve copy both work.
+The world pass of 26.4 is `core/terrain`, and its shape is why the targets used to
+stay empty:
 
-Exact cause: `DynamicBufferProcessor` only injects the vertex varyings inside
-`vertexFormat != null` branches. `MinecraftContext.vertexFormat()` returns `null`
-when the pipeline has no vertex format bindings, which is the case for the 26.4
-native terrain pipeline (terrain reads its vertices from a buffer, not a
-`VertexFormat`). The fragment side therefore finds no injected varying
-(`inVertex` is false) and only `NativeDynamicCoverageProcessor` writes, which sets
-`Payload.w` (coverage) and leaves `Payload.xyz` at zero. The fix is to give the
-processor a `pos`-field based path when `vertexFormat` is null, the same way it
-already differentiates view-space position for formats without normals.
+- The pass is extended: `dynamic select: attachments=2 mask=3 matches=true`, and
+  the coverage variant has four color targets.
+- The terrain vertex format is **not** empty. It is
+  `VertexFormat[ChunkPosition, ChunkVisibility, BufferStartOffsets]`. It has no
+  `Color`, `Normal` or `Position` attribute, because `terrain.vsh` decodes the
+  vertex from `TerrainVertexBuffer` inside the shader.
+- `DynamicBufferProcessor` only injected when the format contained one of those
+  names, so terrain received nothing. Only `NativeDynamicCoverageProcessor` wrote
+  the targets: it set `Payload.w` (coverage) and left `Payload.xyz` at zero.
+
+The attribute path stays. Two fallbacks cover the attribute-less case:
+
+- Normal: when the format has no normal and the vertex shader has a `pos` or
+  `Position` variable, the processor passes `ModelViewMat * vec4(pos, 1.0)` and the
+  fragment takes `normalize(cross(dFdx, dFdy))`. The fragment reads the decision
+  from the program data, because its own source has no `pos` field.
+- Albedo: when the vertex stage has no tint to pass through, the fragment writes
+  its `Sampler0` sample to the albedo target. The terrain albedo is therefore the
+  base texture, without a vertex tint.
+
+`-Dveil.debug.dynamic=true` logs one line per processed stage and one line per
+fragment:
+
+```
+dynamic source: core/terrain fragment format=VertexFormat[ChunkPosition, ChunkVisibility, BufferStartOffsets] mask=2
+dynamic outputs: core/terrain mask=2 produced=3
+```
+
+`produced` is the mask of the payload outputs that the shader now really writes.
+After the fix the world pass reports `mask=2 produced=3`, and `core/entity`
+reports `mask=3 produced=3`.
+
+Two notes from that session:
+
+- One capture taken right after a pipeline was added came out black. The next
+  capture of the same state was correct, so this is a capture race, not render
+  state.
+- The only Veil warning left is unrelated to targets:
+  `Requested post effect does not exist: minecraft:end_of_frame`.
