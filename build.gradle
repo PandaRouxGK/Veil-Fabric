@@ -48,7 +48,7 @@ dependencies {
     // integration APIs below remain compile-only and are not runtime mods.
     // The production editor/profiler owns ImGui types at client startup. Bundle
     // the genuine client-only port with its declared binding/native jars.
-    include(implementation('foundry.imguimc:imguimc-fabric:2.0.5-port.1+mc26.4'))
+    include(implementation('foundry.imguimc:imguimc-fabric:2.0.5-port.1+mc26.4.1'))
     compileOnly 'io.github.spair:imgui-java-binding:1.92.7.1'
     compileOnly("maven.modrinth:sodium:mc26.4-0.9.4-fabric") { transitive = false }
     compileOnly('maven.modrinth:iris:1.12.4+26.4-fabric') { transitive = false }
