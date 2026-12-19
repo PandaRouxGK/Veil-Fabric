@@ -1,4 +1,4 @@
-# Veil — Fabric 26.4
+# Veil — Fabric 26.4.1
 
 Veil est une infrastructure de rendu, de shaders et d'éditeur pour Fabric : pipelines de
 post-traitement, framebuffers, lumières, particules, éditeur en jeu et inspecteurs.
@@ -6,7 +6,7 @@ post-traitement, framebuffers, lumières, particules, éditeur en jeu et inspect
 ## Le portage
 
 Ce dépôt est un fork de Killian (PandaRouxGK). La branche de travail est `port/26.4`.
-Elle porte Veil de Minecraft 26.3 vers Minecraft 26.4 sur Fabric. Rien n'est fusionné
+Elle porte Veil de Minecraft 26.3 vers Minecraft 26.4.1 sur Fabric. Rien n'est fusionné
 dans la branche par défaut (`26.3`).
 
 ## L'amont
@@ -19,8 +19,9 @@ dans la branche par défaut (`26.3`).
 
 ## Versions du parc
 
-Minecraft 26.4, Fabric Loader 0.20.1, Loom 1.19.7, Fabric API 0.169.3+26.4, Sodium
-mc26.4-0.9.4-fabric, Java 25, backend Vulkan, GPU Intel Arc A750.
+Minecraft 26.4.1, Fabric Loader 0.20.1, Loom 1.19.7, Fabric API 0.170.0+26.4.1, Sodium
+mc26.4-0.9.4-fabric, Java 25, backend Vulkan, GPU Intel Arc A750. Version du mod :
+4.3.2-port.1+mc26.4.1.
 
 ## Build
 
@@ -29,13 +30,14 @@ mc26.4-0.9.4-fabric, Java 25, backend Vulkan, GPU Intel Arc A750.
 ```
 
 Le projet ImGuiMC voisin est inclus par un build composite Gradle. Sortie :
-`build/libs/veil-fabric-4.3.2-port.1+mc26.4.jar`.
+`build/libs/veil-fabric-4.3.2-port.1+mc26.4.1.jar`.
 
 ## Le jar
 
-- Fichier : `build/libs/veil-fabric-4.3.2-port.1+mc26.4.jar`
-- Taille : 14 166 989 octets
-- SHA-256 : `b6963c9fbbf755341d7ce86fe9c6d656027da79aa2f9bd18961cbfc24aaabefd`
+- Fichier : `build/libs/veil-fabric-4.3.2-port.1+mc26.4.1.jar`
+- Copie de test : `jars-26.4/veil-fabric-4.3.2-port.1+mc26.4.1.jar`
+- Taille : 14 166 993 octets
+- SHA-256 : `a1621f31eae2bf6e40072558dee48706b2ca9cbb9b595c873b8122e5804db32b`
 
 Le jar est déjà construit. Il n'a pas été reconstruit pour ce README. Sable embarque déjà
 ce jar : une installation Aeronautics complète n'a pas besoin d'une copie en plus.
@@ -50,11 +52,20 @@ ce jar : une installation Aeronautics complète n'a pas besoin d'une copie en pl
 - `1b869cda` — alloue la source `veil:bloom` et ajoute le pipeline d'extraction du bloom.
 - `986b1115` — remplit les charges MRT pour la passe de terrain native.
 - `8b37b7eb` — note la cause mesurée du MRT et les nouvelles captures.
+- `5a1f5faf` — cible Minecraft 26.4.1 sur Fabric (Fabric API 0.170.0+26.4.1, version
+  4.3.2-port.1+mc26.4.1).
 
-## Tests en jeu
+Le port 26.4.1 dépend d'ImGuiMC 26.4.1, résolu depuis l'artefact local `~/.m2`.
 
-Session réelle, captures dans `26.4Fabric/captures/veil/`, détail dans
-`docs/debug-bloom-and-layouts.md`.
+## Tests fonctionnels 26.4.1
+
+- Bloom, cibles MRT et rechargement des ressources : validés en jeu.
+
+Incertain : les autres points de la session 26.4 ci-dessous n'ont pas été rejoués sur
+26.4.1.
+
+Session 26.4, captures dans `26.4Fabric/captures/veil/`, détail dans
+`docs/debug-bloom-and-layouts.md` :
 
 - Bloom : `01-bloom-off.png` et `02-bloom-on.png` sont le même point (−147 ; 98 ; 111),
   à minuit, mur de glowstone sur ciel sombre. La seconde a le halo, le sol éclairé et le
@@ -74,7 +85,7 @@ son format de sommet est `VertexFormat[ChunkPosition, ChunkVisibility, BufferSta
 sans `Color`, `Normal` ni `Position`.
 
 L'audit `GAMEPLAY_AUDIT.md` (25 octobre 2026) couvre la 26.3 sous macOS et MoltenVK, pas
-la 26.4. Il n'est pas rejoué ici.
+la 26.4 ni la 26.4.1. Il n'est pas rejoué ici.
 
 ## Ce qui reste ouvert
 
